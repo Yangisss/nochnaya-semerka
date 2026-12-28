@@ -55,7 +55,7 @@ function netHello() { // после каждого подключения: се�
 const netSay = () => ({ n: S.name, s: Math.round(srv()) + ',' + (NET.last = netPack()) });
 function netTick() {
   if (!NET.on || !NET.up) return; const now = performance.now(), dt = now - NET.sentAt, q = netPack(), still = G.mode !== 'drive' || q === NET.last; if (G.mode === 'drive') NET.hid = now; else if (now - NET.hid > 15 * 60000) return netKick('Вы долго стояли на паузе и вышли из комнаты.');
-  const wait = still && q === NET.last ? 5000 : NET.all.size ? 0 : 2500; if (dt < wait) return; NET.sentAt = now; NET.me.set(netSay()).catch(e => { if (/permission/i.test(e.code || e.message)) netKick(netErr(e)); });
+  const wait = still && q === NET.last ? G.mode === 'drive' ? 700 : 5000 : NET.all.size ? 0 : 2500; if (dt < wait) return; NET.sentAt = now; NET.me.set(netSay()).catch(e => { if (/permission/i.test(e.code || e.message)) netKick(netErr(e)); });
 }
 function netLeave() {
   if (!NET.on) return; NET.on = 0; clearInterval(NET.timer); NET.room.off(); for (const r of NET.info) r.off(); for (const id of [...NET.all.keys()]) netGone(id, 1); document.body.classList.remove('net'); $('nl').innerHTML = '';
@@ -131,10 +131,11 @@ function netFrame(dt) { // раз в кадр: сдвинуть чужие ма�
     if (o.d < 90 && !pz && run) { nt1.set(1, 0, 0).applyQuaternion(cam.quaternion); snd.other(o.id, { d: o.d, pan: clamp((nt1.x * (o.x - cam.position.x) + nt1.z * (o.z - cam.position.z)) / (o.d + 4), -.8, .8), rpm: mt ? 900 + n.rpm * 1.25 : n.rpm, slip: o.sl, cock: G.cam === 0 && !car.moto }, S); } else snd.other(o.id, null);
   }
 }
-// Столкновения: каждый игрок считает удар по своей машине, а чужую толкает сам (kx, kz), пока не придёт ответ по сети. Только что появившиеся рядом проезжают друг сквозь друга, пока не разъедутся
+// Столкновения: каждый игрок считает удар по своей машине, а чужую толкает сам (kx, kz), пока не придёт ответ по сети. Машина на паузе стоит как вкопанная. Только что появившиеся рядом проезжают друг сквозь друга, пока не разъедутся
 function netObs(out) {
-  if (!NET.on || !S.hit) return; for (const o of NET.all.values()) { const n = o.n; if (!o.v || o.d > 14) { if (o.d > 14) o.clear = 1; continue; } if (o.d > 5.5) o.clear = 1; if (!o.clear || !(n.f & FL.hit) || n.f & FL.pause || o.age > 900) continue;
-    o.ob.hitN = 0; const mt = o.v.moto, sh = Math.sin(o.h), ch = Math.cos(o.h); (mt ? [-.5, .5] : [-1.24, -.42, .42, 1.24]).forEach((z, i) => { const b = o.ob[i] || (o.ob[i] = { kind: 'car', y: 0 }); b.x = o.x + sh * z; b.z = o.z + ch * z; b.r = mt ? .34 : .79; b.m = mt ? 420 : MASS; b.vx = n.vx + o.kx; b.vz = n.vz + o.kz; b.who = o; b.off = 0; b.set = o.ob; out.push(b); }); }
+  if (!NET.on || !S.hit) return; for (const o of NET.all.values()) { const n = o.n, pz = n.f & FL.pause; if (!o.v || o.d > 14) { if (o.d > 14) o.clear = 1; continue; } if (!(n.f & FL.hit) || o.age > (pz ? 75000 : o.sp < 1 ? 3000 : 900)) continue;
+    o.ob.hitN = 0; const mt = o.v.moto, sh = Math.sin(o.h), ch = Math.cos(o.h); (mt ? [-.5, .5] : [-1.24, -.42, .42, 1.24]).forEach((z, i) => { const b = o.ob[i] || (o.ob[i] = { kind: 'car', y: 0 }); b.x = o.x + sh * z; b.z = o.z + ch * z; b.r = mt ? .34 : .79; b.m = pz ? 0 : mt ? 420 : MASS; b.vx = n.vx + o.kx; b.vz = n.vz + o.kz; b.who = o; b.off = 0; b.set = o.ob; });
+    if (!o.clear) { const a = Math.sin(car.h), c = Math.cos(car.h); if (o.ob.some(b => { const x = b.x - car.x, z = b.z - car.z, lx = x * c - z * a, lz = x * a + z * c; return Math.hypot(lx - clamp(lx, -car.hw, car.hw), lz - clamp(lz, -car.hl, car.hl)) < b.r + .05; })) continue; o.clear = 1; } out.push(...o.ob); }
 }
 
 // ---------- К другому игроку ----------

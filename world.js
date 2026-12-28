@@ -22,7 +22,7 @@ const U = {
   uHI: { value: 1 }, uHB: { value: 0 },
   uTP: { value: new THREE.Vector3() }, uTI: { value: 0 },
   uInline: { value: 0 }, uTime: { value: 0 }, uNoise: { value: null }, uSnow: { value: null }, uHS: { value: null }, uHVP: { value: new THREE.Matrix4() }, uHSo: { value: 0 }, uL0: { value: 0 },
-  uCarInv: { value: new THREE.Matrix4() }, uMo: { value: 0 }, uDepth: { value: null }, uScr: { value: new THREE.Vector3(1, 1, 0) }, // z: 1 = сверять частицы с глубиной мира
+  uSee: { value: new THREE.Vector4(0, 0, 0, 0) }, uCarInv: { value: new THREE.Matrix4() }, uMo: { value: 0 }, uDepth: { value: null }, uScr: { value: new THREE.Vector3(1, 1, 0) }, // z: 1 = сверять частицы с глубиной мира
 };
 const LIGHT = /* glsl */`
 uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];
@@ -65,6 +65,9 @@ vec3 fogged(vec3 col,vec3 ro,vec3 rd,float d){
 }
 uniform sampler2D uDepth; uniform vec3 uScr;
 float behind(vec4 fc){ if(uScr.z<.5) return 9.; float d=texture2D(uDepth,fc.xy/uScr.xy).r; return 270./(900.-899.7*d)-1./fc.w; } // сколько метров до мира за частицей
+// ветки между камерой и своей машиной тают, чтобы её было видно. uSee: где машина, w: включено ли
+uniform vec4 uSee;
+bool hides(vec3 p,vec2 fc){ if(uSee.w<.5) return false; vec3 a=uSee.xyz-cameraPosition,b=p-cameraPosition; float t=dot(b,a)/dot(a,a),k=max(smoothstep(1.7,2.6,length(b-a*max(t,0.))),smoothstep(.86,1.,t)); return k<fract(52.98*fract(dot(fc,vec2(.0671,.00584)))); }
 vec3 finish(vec3 col,vec3 p){
   if(uInline<.5) return col;
   vec3 v=p-cameraPosition; float d=length(v); return fogged(col,cameraPosition,v/d,d);
@@ -310,7 +313,7 @@ class World {
       void main(){ float c=cos(iR.x),s=sin(iR.x); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=M*(position*vec3(iR.y,1.,iR.y))*iP.w; float sw=position.y*position.y; p.xz+=vec2(sin(uTime*1.1+iP.x),cos(uTime*.9+iP.z))*.055*sw+sin(uTime*2.7+position.x*40.+iP.z)*.006*length(position.xz)*iP.w;
       vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; T=M*aT; B=M*aB; vT=uv; vV=iV; vB0=iR.w; vK=iR.z; vO=aO; vH=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(p+iP.xyz,1.); }`,
       TL + /* glsl */`varying vec3 vP,T,B; varying vec2 vT; varying float vK,vO; uniform sampler2D uTree,uTreeN,uNoise;
-      void main(){ bool bark=vT.x>1.5; vec4 t; vec3 q;
+      void main(){ if(hides(vP,gl_FragCoord.xy)) discard; bool bark=vT.x>1.5; vec4 t; vec3 q;
         if(bark){ float k=texture2D(uNoise,vT*vec2(3.,.7)).r,sn=smoothstep(.62,.72,texture2D(uNoise,vT*vec2(1.3,.35)+.3).r); t=vec4(mix(vec3(.060,.042,.032)*(.4+1.3*k),vec3(.7,.74,.8),sn*.8),1.); q=vec3((k-.5)*1.2,0.,1.); }
         else { t=texture2D(uTree,vT); vec2 dx=dFdx(vT)*1024.,dy=dFdy(vT)*1024.; float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); t.a=t.a*(1.+lod*.28); if(t.a<.22) discard; t.a=clamp((t.a-.45)/max(fwidth(t.a),.001)+.5,0.,1.); q=texture2D(uTreeN,vT).xyz*2.-1.; }
         vec3 V=normalize(cameraPosition-vP),N=normalize(cross(T,B)); bool top=vT.y>.375&&!bark; if(top&&N.y<0.) N=-N; if(!top&&dot(N,V)<0.) N=-N;
@@ -324,7 +327,7 @@ class World {
       void main(){ vec3 b=(modelMatrix*vec4(iP.xyz,1.)).xyz; vec2 d=normalize(cameraPosition.xz-b.xz+1e-4); vF=iR.x>3.14?-1.:1.; vec3 rt=vec3(d.y,0.,-d.x); vec3 w=b+rt*position.x*${IMP_W}*iP.w*iR.y+vec3(0.,(position.y+.5)*1.02-.01,0.)*iP.w; vP=w; vD=vec3(d.x,0.,d.y);
         float k=floor(iV.w<0.?0.:fract(iR.x*7.31)*3.); vT=vec2((k+.5+position.x*vF*.98)/3.,position.y+.5); vV=abs(iV); vB0=iR.w; vK=iR.z; vH=position.y+.5; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
       TL + /* glsl */`varying vec3 vP,vD; varying vec2 vT; varying float vK,vF; uniform sampler2D uImp,uImpN;
-      void main(){ vec4 t=texture2D(uImp,vT); if(t.a<.12) discard; vec3 c=t.rgb/max(t.a,.05); c*=c; vec3 q=texture2D(uImpN,vT).xyz/max(t.a,.05)*2.-1.; q.x*=vF; vec3 n=normalize(vec3(vD.z,0.,-vD.x)*q.x+vec3(0.,1.,0.)*q.y+vD*max(q.z,.1)); float snow=smoothstep(.12,.40,c.b);
+      void main(){ if(hides(vP,gl_FragCoord.xy)) discard; vec4 t=texture2D(uImp,vT); if(t.a<.12) discard; vec3 c=t.rgb/max(t.a,.05); c*=c; vec3 q=texture2D(uImpN,vT).xyz/max(t.a,.05)*2.-1.; q.x*=vF; vec3 n=normalize(vec3(vD.z,0.,-vD.x)*q.x+vec3(0.,1.,0.)*q.y+vD*max(q.z,.1)); float snow=smoothstep(.12,.40,c.b);
         vec3 l=tl(vP,n,mix(.5,.3,snow))+head(vP,n,.6)*.9+tail(vP)+AMB*(.7+.6*n.y); gl_FragColor=vec4(finish(c*mix(vec3(vK*2.1,2.05,1.9),vec3(.86),snow)*l,vP),clamp((t.a-.36)/max(fwidth(t.a),.001)+.5,0.,1.)); }`,
       { uImp: { value: this.shots[0] }, uImpN: { value: this.shots[1] } }, { alphaToCoverage: true });
     this.mLump = mat('attribute vec4 iP,iR; ' + /* glsl */`varying vec3 vP,vN,vL; void main(){ float c=cos(iR.x),s=sin(iR.x); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=M*(position*vec3(iR.y,iR.z,1.))*iP.w; vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; vL=vec3(position.xz*iP.w*2.+iP.xz,position.y); vN=M*(normal/vec3(iR.y,iR.z,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(p+iP.xyz,1.); }`,
