@@ -49,13 +49,13 @@ vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 V,vec3 lp,float inside)
     c+=(f0+(1.-rough)*F*.2)*uAmb*.03*(1.-rough);
   } else {
     float ao=mix(.35,1.,smoothstep(.05,.55,lp.y)); float side=.5+.5*dot(n,normalize(vec3(uHF.x,.25,uHF.z))); c+=dc*(uAmb*mix(.17,.085,up)*mix(.62,1.30,side)+AMB)*ao;
-    c+=(f0+(1.-f0)*F*(1.-rough))*env(reflect(-V,n),lp,rough)*(1.-rough*.55)*ao*1.7;
+    c+=(f0+(1.-f0)*F*(1.-rough))*env(reflect(-V,n),lp,rough)*(1.-rough*.55)*ao*1.45;
   }
   return c;
 }
 `;
 const CMAT = { // базовые цвета и свойства — те же, что в Blender
-  Paint: [[.79, .78, .75], .11, 0], SideL: [0, .11, 0, 1], SideR: [0, .11, 0, 1], HoodArt: [0, .11, 0, 2], RoofArt: [0, .11, 0, 3], Badge: [0, .3, 0, 4],
+  Paint: [[.66, .65, .625], .11, 0], SideL: [0, .11, 0, 1], SideR: [0, .11, 0, 1], HoodArt: [0, .11, 0, 2], RoofArt: [0, .11, 0, 3], Badge: [0, .3, 0, 4],
   Chrome: [[.78, .79, .80], .1, 1], Alu: [[.62, .63, .65], .3, 1], Reflector: [[.9, .9, .9], .08, 1], LampReflector: [[.9, .9, .92], .12, 1], Plastic: [[.022, .022, .023], .45, 0], Gloss: [[.008, .008, .009], .18, 0],
   Rubber: [[.012, .012, .012], .62, 0], Tire: [[.018, .018, .019], .75, 0], Under: [[.006, .006, .006], .95, 0], LensAmber: [[.42, .10, .02], .16, 0], LensRed: [[.42, .008, .006], .1, 0], LensClear: [[.6, .6, .62], .1, 0], Bulb: [[1, 1, 1], .3, 0],
   Burgundy: [[.17, .012, .055], .4, 0], Sticker: [[.03, .55, .38], .4, 0], Strip: [[.84, .85, .86], .35, 0], Steel: [[.60, .59, .56], .38, .35], SteelDark: [[.05, .05, .055], .5, .8],
@@ -67,6 +67,7 @@ function carMat(name, inside = 0, o = {}) {
     uniform vec3 uBase,uEm; uniform float uRough,uMetal; ${art ? 'uniform sampler2D uMap;' : ''}
     void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz, V=normalize(cameraPosition-vP), n=normalize(vN)*(gl_FrontFacing?1.:-1.); vec3 base=uBase; float ins=${inside.toFixed(1)}, rough=uRough;
       ${art === 1 ? 'base=texture2D(uMap,vec2((lp.z+2.2)/4.1,(lp.y-.15)/.8)).rgb;' : art === 2 ? 'base=texture2D(uMap,vec2((lp.x+.72)/1.44,1.-(lp.z-.75)/1.15)).rgb;' : art === 3 ? 'base=texture2D(uMap,vec2((lp.x+.6)/1.2,(lp.z+.75)/1.25)).rgb;' : art === 4 ? 'base=texture2D(uMap,vT).rgb;' : ''}
+      ${art && art < 4 ? 'base*=.84;' : ''} ${inside && name === 'Strip' ? 'base*=.26;' : ''}
       ${inside ? '' : /* glsl */`
       // внутренняя сторона стоек, рамок и дверей видна из салона: обшивка вместо краски
       vec3 ln=mat3(uCarInv)*n; if(uCock>.5&&lp.y>1.30&&lp.y<1.345&&lp.z>.33&&lp.z<.44&&abs(lp.x)<.72){ ins=1.; base=min(base,vec3(.03)); rough=.95; } else if(uCock>.5&&lp.y>.55&&lp.y<1.42&&abs(lp.z+.38)<1.1&&dot(ln,vec3(lp.x,(lp.y-1.)*.8,(lp.z+.36)*.55))<0.&&abs(lp.x)<.80){ ins=1.; base=min(base,vec3(.055,.05,.046)); rough=.9; }`}
@@ -214,8 +215,10 @@ function buildCar(data, mir) {
 
   return {
     car, body, nav, pine, mirs, M, wsM, lensM, eye: v3(.36, 1.130, -.30), radioMesh,
-    view(cock) { UC.uCock.value = cock ? 1 : 0; UC.uDash.value = cock ? 1 : .5; for (const [q, k, c] of glow) q.color.copy(c).multiplyScalar(k * .55); },
-    lights(on, brake, rev) { const h = on ? 1 : 0; M.LampReflector.uniforms.uEm.value.set(1.5 * h, 1.35 * h, 1.1 * h); M.Bulb.uniforms.uEm.value.set(26 * h, 23 * h, 18 * h); lensM.uniforms.uOn.value = .55 * h; const r = .35 * h + 2.2 * brake; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
+    view(cock) { if (this.ck !== cock) { this.ck = cock; const inn = new Set(Object.values(MI)), out = new Set(Object.values(M)); for (const q of wheels) q.w.visible = !cock; // сначала рисуем то, что ближе к глазу: из салона обивку, снаружи кузов; закрытое ими видеокарта пропустит
+        car.traverse(o => { if (!o.isMesh || o.material.transparent) return; const near = o.material === skinM || o.material === slv; if (inn.has(o.material) || near) o.renderOrder = cock ? (near ? -2 : -1) : 2; else if (out.has(o.material)) o.renderOrder = cock ? 2 : 0; }); }
+      UC.uCock.value = cock ? 1 : 0; UC.uDash.value = cock ? 1 : .5; for (const [q, k, c] of glow) q.color.copy(c).multiplyScalar(k * .55); },
+    lights(on, brake, rev) { const h = on ? 1 : 0; M.LampReflector.uniforms.uEm.value.set(1.5 * h, 1.35 * h, 1.1 * h); M.Bulb.uniforms.uEm.value.set(26 * h, 23 * h, 18 * h); lensM.uniforms.uOn.value = .55 * h; const r = .15 * h + 2.4 * brake; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
     gauges(v, rpm, o) { nSpd.rotation.z = -(A0 + clamp(v / 180, 0, 1) * SW); nRpm.rotation.z = -(A0 + clamp(rpm / 8000, 0, 1) * SW);
       [.8 - 1.5 * (1 - o.thr) * clamp(rpm / 3000, .3, 1), .12 + .25 * clamp(rpm / 3000, 0, 1), .62, .05].forEach((a, i) => { sg[i] += (a - sg[i]) * .08; small[i].rotation.z = -sg[i]; });
       [0, o.hi, o.hb > .2, 0, 0, 1, rpm < 500].forEach((on, i) => { lampQ[i].visible = !!on; });
