@@ -39,6 +39,35 @@
             "$other": { ".validate": false }
           }
         }
+      },
+      "chat": {
+        "$room": {
+          ".read": "auth != null && $room.matches(/^[0-9]{6}$/)",
+          "$msg": {
+            ".write": "auth != null && $room.matches(/^[0-9]{6}$/) && (newData.exists() ? (!data.exists() && newData.child('i').isString() && newData.child('i').val().beginsWith(auth.uid + '-') && root.child('online/room/' + $room + '/' + newData.child('i').val()).exists()) : (data.exists() && data.child('i').val().beginsWith(auth.uid + '-')))",
+            ".validate": "newData.hasChildren(['i', 'n', 'm', 't'])",
+            "i": { ".validate": "newData.isString() && newData.val().length <= 48" },
+            "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "m": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120" },
+            "t": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "rtc": {
+        "$room": {
+          "$to": {
+            ".read": "auth != null && $to.beginsWith(auth.uid + '-')",
+            ".write": "auth != null && $to.beginsWith(auth.uid + '-') && !newData.exists()",
+            "$msg": {
+              ".write": "auth != null && $room.matches(/^[0-9]{6}$/) && (newData.exists() ? (!data.exists() && newData.child('f').isString() && newData.child('f').val().beginsWith(auth.uid + '-') && root.child('online/room/' + $room + '/' + newData.child('f').val()).exists() && root.child('online/room/' + $room + '/' + $to).exists()) : $to.beginsWith(auth.uid + '-'))",
+              ".validate": "newData.hasChildren(['f', 'd'])",
+              "f": { ".validate": "newData.isString() && newData.val().length <= 48" },
+              "d": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16000" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
       }
     }
   }
