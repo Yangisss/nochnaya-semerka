@@ -124,14 +124,14 @@ class Car {
   // удары о предметы: коробка кузова против круга. Тяжёлое (фонарь, ель) стоит, лёгкое улетает с честным импульсом
   touch(sh, ch) {
     for (const o of this.obs) {
-      if (o.off || o.y > 1.1 || o.set && o.set.hitN) continue; const dx = o.x - this.x, dz = o.z - this.z; if (dx * dx + dz * dz > 8) continue;
+      if (o.off || o.y > 1.1) continue; const dx = o.x - this.x, dz = o.z - this.z; if (dx * dx + dz * dz > 8) continue;
       const lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, px = clamp(lx, -this.hw, this.hw), pz = clamp(lz, -this.hl, this.hl); let nx = lx - px, nz = lz - pz, d = Math.hypot(nx, nz); if (d >= o.r) continue;
       if (d > 1e-4) { nx /= d; nz /= d; } else { const a = this.hw - Math.abs(lx), b = this.hl - Math.abs(lz); if (a < b) { nx = Math.sign(lx) || 1; nz = 0; d = -a; } else { nx = 0; nz = Math.sign(lz) || 1; d = -b; } }
       const vl = this.vx * ch - this.vz * sh, vf = this.vx * sh + this.vz * ch, ox = (o.vx || 0) * ch - (o.vz || 0) * sh, oz = (o.vx || 0) * sh + (o.vz || 0) * ch, rx = vl + this.w * pz - ox, rz = vf - this.w * px - oz, vn = rx * nx + rz * nz;
-      const im = o.m ? 1 / o.m : 0; if (!o.m) { const c = o.r - d; this.x -= (nx * ch + nz * sh) * c; this.z -= (nz * ch - nx * sh) * c; } if (o.set) { const c = (o.r - d) * .06; this.x -= (nx * ch + nz * sh) * c; this.z -= (nz * ch - nx * sh) * c; } if (vn <= 0) continue; // чужую машину плавно выдавливает
+      const im = o.m ? 1 / o.m : 0; if (!o.m) { const c = o.r - d; this.x -= (nx * ch + nz * sh) * c; this.z -= (nz * ch - nx * sh) * c; } else if (o.set) { const c = (o.r - d) * .06; this.x -= (nx * ch + nz * sh) * c; this.z -= (nz * ch - nx * sh) * c; } if (vn <= 0 || o.set && o.set.hitN) continue; // чужую машину плавно выдавливает, стоящая на паузе не сдвинется
       const rn = pz * nx - px * nz, tx = -nz, tz = nx, rt = pz * tx - px * tz, vt = rx * tx + rz * tz; const J0 = 1.12 * vn / (1 / MASS + rn * rn / IZ + im), J = J0 + Math.min(o.hold || 0, vn * 200); // hold: сколько импульса съедает вкопанный столбик
       const Jt = clamp(vt / (1 / MASS + rt * rt / IZ + im), -.35 * J, .35 * J), jx = J * nx + Jt * tx, jz = J * nz + Jt * tz; this.vx -= (jx * ch + jz * sh) / MASS; this.vz -= (jz * ch - jx * sh) / MASS; this.w -= (pz * jx - px * jz) / IZ;
-      if (this.hits.length < 12) this.hits.push({ o, v: vn, dv: J / MASS, lx: px, lz: pz, nx, nz, ix: (jx * ch + jz * sh) * im * J0 / J, iz: (jz * ch - jx * sh) * im * J0 / J }); if (o.m) o.off = 1; if (o.set) o.set.hitN = 1; // дальше предмет ведёт мир
+      if (this.hits.length < 12) this.hits.push({ o, v: vn, dv: J / MASS, lx: px, lz: pz, nx, nz, ix: (jx * ch + jz * sh) * im * J0 / J, iz: (jz * ch - jx * sh) * im * J0 / J }); if (o.m) o.off = 1; if (o.set && o.m) o.set.hitN = 1; // дальше предмет ведёт мир
     }
   }
   // высота и наклон: колёса идут по снегу, на бруствере машину подбрасывает, в воздухе она падает сама
@@ -156,7 +156,8 @@ const mFog = mat(FSQ.replace('position.xy,0.,1.', 'position.xy,1.,1.'), /* glsl 
     vec3 c=vec3(0.); float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
     if(l<.0008) c=min(texture2D(tC,v).rgb,30.); else { for(int i=0;i<9;i++) c+=min(texture2D(tC,v-vel*((float(i)+j)/9.-.5)).rgb,30.); c/=9.; }
     vec3 rd=w-uCam; float d=length(rd); vec2 o=vec2(1.,0.); if(uAOk>.5){ o=ao(2.*.3*900./(900.3-(2.*z-1.)*899.7)); if(d<75.) c*=mix(1.,o.x*o.x*.35+o.x*.65,.9*smoothstep(75.,45.,d)); } float hz=1.; if(d<220.){ vec2 hp=w.xz*.011+vec2(uTime*.021,uTime*.009); hz=mix(1.,.62+.95*texture2D(uNoise,hp).r*(.5+texture2D(uNoise,hp*2.7+uTime*.02).r),smoothstep(220.,120.,d)*smoothstep(9.,2.,w.y-uCam.y)*smoothstep(4.,18.,d)); } // позёмка в воздухе: дымка идёт волнами
-    gl_FragColor=vec4(fogged(c,uCam,rd/d,min(d,420.)*hz)+vec3(1.,.82,.56)*o.y,1.); }`, { tC: { value: null }, uIVP: { value: new THREE.Matrix4() }, uPVP: { value: new THREE.Matrix4() }, uCam: { value: v3() }, uMB: { value: 0 }, uAOk: { value: 0 }, tAO: { value: null }, uAr: { value: new THREE.Vector2() } }, { depthWrite: false }); // мир рисуется в самую даль после салона: под салоном туман не считается
+    gl_FragColor=vec4(fogged(c,uCam,rd/d,min(d,420.)*hz)+vec3(1.,.82,.56)*o.y,1.); }`, { tC: { value: null }, uIVP: { value: new THREE.Matrix4() }, uPVP: { value: new THREE.Matrix4() }, uCam: { value: v3() }, uMB: { value: 0 }, uAOk: { value: 0 }, tAO: { value: null }, uAr: { value: new THREE.Vector2() } }, { depthWrite: false }), // мир рисуется в самую даль после салона: под салоном туман не считается
+  mFogD = new THREE.ShaderMaterial({ uniforms: mFog.uniforms, vertexShader: mFog.vertexShader, fragmentShader: mFog.fragmentShader.replace(/\}\s*$/, ` float dz=540./(900.3-(2.*z-1.)*899.7)+.03; gl_FragDepth=clamp(.5+.5*(60.04-4.8/dz)/59.96,0.,1.); }`) }); // снаружи мир пишет и свою глубину: ёлка или чужая машина ближе к камере закрывает свою
 const mAO = mat(FSQ, /* glsl */`varying vec2 v; uniform sampler2D d; uniform mat4 ip,pr,uIVP; uniform vec2 r; uniform vec3 uCam; // в половину размера: затенение в щелях (r), глубина (g), луч фар в снегу (b)
   vec3 P(vec2 u){ vec4 q=ip*vec4(vec3(u,textureLod(d,u,0.).r)*2.-1.,1.); return q.xyz/q.w; }
   void main(){ vec3 p=P(v); float z=-p.z,bm=0.; if(uHSo>.5){ vec4 h=uIVP*vec4(vec3(v,textureLod(d,v,0.).r)*2.-1.,1.); vec3 rd=h.xyz/h.w-uCam; float D=length(rd); bm=beam(uCam,rd/D,D,fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))); } if(z>75.){ gl_FragColor=vec4(1.,z,bm,1.); return; } vec2 e=1./r; vec3 a=P(v+vec2(e.x,0.))-p,a2=p-P(v-vec2(e.x,0.)),b=P(v+vec2(0.,e.y))-p,b2=p-P(v-vec2(0.,e.y)); vec3 n=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));
@@ -196,7 +197,7 @@ function render(dt) {
   if (NET.root) NET.root.visible = false; reflect_(cock); if (NET.root) NET.root.visible = true; // в отражении чужих машин нет
   camW.fov = cam.fov; camW.updateProjectionMatrix(); cam.updateProjectionMatrix(); camW.position.copy(cam.position); camW.quaternion.copy(cam.quaternion); camW.updateMatrixWorld(); cam.updateMatrixWorld();
   vp.multiplyMatrices(camW.projectionMatrix, camW.matrixWorldInverse); const u = mFog.uniforms; u.uIVP.value.copy(vp).invert(); u.uPVP.value.copy(G.cut ? vp : pv); u.uCam.value.copy(cam.position); u.uMB.value = S.mb ? clamp(.005 / Math.max(dt, .004), .1, .6) : 0; pv.copy(vp); G.cut = 0;
-  world.cull(camW); world.skyAt(cam.position); R.setRenderTarget(A); R.clear(); R.render(world.scene, camW); world.cullNone(); const hq = world.lod !== 0; mFog.uniforms.uAOk.value = hq ? 1 : 0; if (hq) { mAO.uniforms.pr.value.copy(camW.projectionMatrix); mAO.uniforms.ip.value.copy(camW.projectionMatrix).invert(); pass(mAO, aoT); } R.setRenderTarget(B); R.clear(); R.render(main, cam);
+  U.uSee.value.set(car.x, view.car.position.y + .75, car.z, cock || G.mode === 'photo' ? 0 : 1); world.cull(camW); world.skyAt(cam.position); R.setRenderTarget(A); R.clear(); R.render(world.scene, camW); world.cullNone(); U.uSee.value.w = 0; const hq = world.lod !== 0; mFog.uniforms.uAOk.value = hq ? 1 : 0; if (hq) { mAO.uniforms.pr.value.copy(camW.projectionMatrix); mAO.uniforms.ip.value.copy(camW.projectionMatrix).invert(); pass(mAO, aoT); } bg.material = cock ? mFog : mFogD; R.setRenderTarget(B); R.clear(); R.render(main, cam);
   let src = B; bl.forEach((t, i) => { mDown.uniforms.t.value = src.texture; mDown.uniforms.p.value.set(.5 / src.width, .5 / src.height); mDown.uniforms.k.value = i ? 0 : 1; pass(mDown, t); src = t; });
   for (let i = bl.length - 1; i > 0; i--) { mUp.uniforms.t.value = bl[i].texture; mUp.uniforms.p.value.set(1 / bl[i].width, 1 / bl[i].height); pass(mUp, bl[i - 1]); }
   mOut.uniforms.t.value = B.texture; mOut.uniforms.r.value.set(W, H); mOut.uniforms.b.value = bl[0].texture; mOut.uniforms.uT.value = G.t % 10; pass(mOut, null);
@@ -273,7 +274,7 @@ function sim(dt) {
 // что машина задела за этот кадр: снег, комья, вмятины, звук, рывок
 function local(lx, lz) { const sh = Math.sin(car.h), ch = Math.cos(car.h); return [car.x + ch * lx + sh * lz, car.z - sh * lx + ch * lz]; }
 function netHit(h, y0) { // задели чужую машину
-  const w = h.o.who; w.kx += h.ix; w.kz += h.iz; w.kt = srv();
+  const w = h.o.who; if (h.o.m) { w.kx += h.ix; w.kz += h.iz; w.kt = srv(); } else { if (h.v < .5 || w.t0 > G.t) return; w.t0 = G.t + .25; }
   const k = clamp(h.v / 12, 0, 1), [x, z] = local(h.lx, h.lz); shake = Math.max(shake, .06 + k * .7); if (h.v > .8) { snd.crash(clamp(h.v / 15, .06, .9)); world.burst(x, y0 + .4, z, car.vx * .7, .8, car.vz * .7, Math.round(3 + 12 * k), .4); } if (h.v > 2.5) view.dent(h.lx, .52, h.lz, -h.nx, -h.nz, clamp((h.v - 2) * .010, .006, .14)); if (h.v > 5) burn('Столкновение! Занос сгорел');
 }
 function burn(s) { if (G.dr > 50 || G.wd > 50) toast(s); G.dr = 0; G.wd = G.wm = 0; G.combo = 1; G.drT = 0; }
