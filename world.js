@@ -22,7 +22,7 @@ const U = {
   uHI: { value: 1 }, uHB: { value: 0 },
   uTP: { value: new THREE.Vector3() }, uTI: { value: 0 },
   uInline: { value: 0 }, uTime: { value: 0 }, uNoise: { value: null }, uSnow: { value: null }, uHS: { value: null }, uHVP: { value: new THREE.Matrix4() }, uHSo: { value: 0 }, uL0: { value: 0 },
-  uCarInv: { value: new THREE.Matrix4() }, uDepth: { value: null }, uScr: { value: new THREE.Vector3(1, 1, 0) }, // z: 1 = сверять частицы с глубиной мира
+  uCarInv: { value: new THREE.Matrix4() }, uMo: { value: 0 }, uDepth: { value: null }, uScr: { value: new THREE.Vector3(1, 1, 0) }, // z: 1 = сверять частицы с глубиной мира
 };
 const LIGHT = /* glsl */`
 uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];
@@ -268,7 +268,7 @@ class World {
     const common = 'varying vec3 vP,vN; ';
     this.groundMat = sh => mat(/* glsl */`attribute vec2 aUS; varying vec3 vP,vN; varying vec2 vU;
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normal; vU=aUS; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      common + /* glsl */`varying vec2 vU; uniform sampler2D uNoise,uSnow,uSh; uniform samplerCube uEnv; uniform mat4 uCarInv; uniform float uL0,uB0,uS0,uEnvO;
+      common + /* glsl */`varying vec2 vU; uniform sampler2D uNoise,uSnow,uSh; uniform samplerCube uEnv; uniform mat4 uCarInv; uniform float uL0,uB0,uS0,uEnvO,uMo;
       float bx(vec3 o,vec3 d,vec3 c,vec3 h){ vec3 a=(c-h-o)/d,b=(c+h-o)/d,mn=min(a,b),mx=max(a,b); float t0=max(max(mn.x,mn.y),mn.z),t1=min(min(mx.x,mx.y),mx.z); return smoothstep(-.05,.35,t1-max(t0,0.)); }
       void main(){
         vec2 q=vU/256.; vec4 a=texture2D(uNoise,q*4.),c=texture2D(uNoise,q*vec2(121.,7.)); float dist=length(cameraPosition-vP);
@@ -291,12 +291,12 @@ class World {
         vec4 S=texture2D(uSh,vec2(vU.x/84.+.5,(vU.y-uS0)/64.));
         for(int i=0;i<${NL};i++){
           vec3 L=uLP[i].xyz-vP; float d2_=dot(L,L),far=1.-d2_*8.3e-5; if(far<=0.) continue; vec3 l=L*inversesqrt(d2_); float ch=float(i)+uL0-uB0, sh=ch<-.5?1.:ch<.5?S.x:ch<1.5?S.y:ch<2.5?S.z:ch<3.5?S.w:1.;
-          if(d2_<1600.){ vec3 o=(uCarInv*vec4(vP,1.)).xyz; if(dot(o,o)<150.){ vec3 dd=mat3(uCarInv)*l+1e-5; sh*=1.-.95*max(max(bx(o,dd,vec3(0.,.58,-.05),vec3(.76,.30,1.92)),bx(o,dd,vec3(0.,1.12,-.38),vec3(.60,.24,.72))),bx(o,dd,vec3(0.,.98,.44),vec3(.95,.07,.05))); } }
+          if(d2_<1600.){ vec3 o=(uCarInv*vec4(vP,1.)).xyz; if(dot(o,o)<150.){ vec3 dd=mat3(uCarInv)*l+1e-5; sh*=1.-.95*(uMo>.5?max(max(bx(o,dd,vec3(0.,.48,-.02),vec3(.15,.30,.74)),bx(o,dd,vec3(0.,1.22,-.28),vec3(.27,.38,.20))),max(bx(o,dd,vec3(0.,1.72,-.14),vec3(.10,.14,.11)),bx(o,dd,vec3(0.,1.06,.14),vec3(.40,.06,.10)))):max(max(bx(o,dd,vec3(0.,.58,-.05),vec3(.76,.30,1.92)),bx(o,dd,vec3(0.,1.12,-.38),vec3(.60,.24,.72))),bx(o,dd,vec3(0.,.98,.44),vec3(.95,.07,.05)))); } }
           vec3 e=uLC[i]*uLP[i].w*far*smoothstep(.02,.7,l.y)/(d2_+10.)*sh;
           li+=e*clamp((dot(n,l)+.08)/1.08,0.,1.);
           float nh=max(dot(n,normalize(l+V)),0.); sp+=e*(pow(nh,glo)*gk+spk*pow(nh,10.));
         }
-        vec3 hd=head(vP,n,.24), cp=(uCarInv*vec4(vP,1.)).xyz; float under=1.-.8*smoothstep(1.15,.55,abs(cp.x))*smoothstep(2.5,1.7,abs(cp.z))*step(abs(cp.y),1.);
+        vec3 hd=head(vP,n,.24), cp=(uCarInv*vec4(vP,1.)).xyz; float under=uMo>.5?1.-.7*smoothstep(.42,.06,abs(cp.x))*smoothstep(1.05,.55,abs(cp.z))*smoothstep(-.5,-.05,cp.y)*step(cp.y,1.):1.-.8*smoothstep(1.15,.55,abs(cp.x))*smoothstep(2.5,1.7,abs(cp.z))*step(abs(cp.y),1.);
         vec3 o2=col*(li+hd+tail(vP)+AMB*1.5*under)+sp+hd*(spk*.5+pow(max(dot(n,normalize(normalize(uHP-vP)+V)),0.),glo)*gk*.35);
         // накатанный лёд отражает фонари, небо и лес
         if(uHSo>.5&&uEnvO>.5&&ice>.02){ vec3 nI=normalize(vN+vec3(g.x,0.,g.y)*.16); float fr=.03+.60*pow(1.-max(dot(nI,V),0.),5.); o2+=min(textureLod(uEnv,reflect(-V,nI),2.4).rgb,3.)*fr*ice*(1.-.6*tr)*smoothstep(70.,25.,dist); }
