@@ -456,7 +456,7 @@ class World {
 
   // ---------- Следы шин ----------
   makeTrails() {
-    const n = 1400, geo = new THREE.BufferGeometry(), ix = [];
+    const n = 2400, geo = new THREE.BufferGeometry(), ix = [];
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); geo.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); geo.setAttribute('aW', new THREE.BufferAttribute(new Float32Array(n * 8), 2));
     for (let i = 0; i < n; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
     geo.setIndex(ix);

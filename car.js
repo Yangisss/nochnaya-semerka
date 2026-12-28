@@ -1,7 +1,7 @@
 // «Семёрка»: модель из Blender (car/semerka.*), её освещение, салон, приборы, руки. Вперёд = +z, влево = +x, вверх = +y, метры.
 'use strict';
 const FA = 1.212, RA = -1.212, WR = .286, TR = .690;
-const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху
+const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху; uTint: цвет кузова
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
@@ -10,7 +10,7 @@ const CAR_VS = /* glsl */`attribute vec2 bk; varying vec3 vP,vN,vO,vM; varying v
 void main(){ vec3 pos=position,nrm=normal; if(uDk>.5) for(int i=0;i<6;i++){ if(uDn[i].w<.004) continue; vec3 q=position-uDn[i].xyz; float k=smoothstep(.80,.0,length(q*vec3(1.,.8,1.))); if(k<=0.) continue; float cr=sin(position.x*31.+position.y*19.)*sin(position.y*27.-position.z*23.+position.x*9.); pos+=uDd[i]*uDn[i].w*k*(1.+.35*cr); nrm+=k*min(uDn[i].w*7.,.8)*vec3(cos(position.x*31.+position.y*19.),.8*cr,cos(position.z*23.-position.y*27.)); }
   vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(pos,1.); vP=w.xyz; vN=mat3(modelMatrix)*normalize(nrm); vT=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.); }`; // не через мировые координаты: далеко от старта им не хватает точности, и изнанка кузова лезет сквозь краску
 const CAR_FN = /* glsl */`
-varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec4 uSnB; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO;
+varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec4 uSnB; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO; uniform vec3 uTint;
 // фактуры обивки: узор в осях детали, гаснет, когда мельче пикселя
 float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -51,6 +51,9 @@ vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 V,vec3 lp,float inside)
   } else {
     float ao=mix(.35,1.,smoothstep(.05,.55,lp.y)); float side=.5+.5*dot(n,normalize(vec3(uHF.x,.25,uHF.z))); c+=dc*(uAmb*mix(.17,.085,up)*mix(.62,1.30,side)+AMB)*ao;
     c+=(f0+(1.-f0)*F*(1.-rough))*env(reflect(-V,n),lp,rough)*(1.-rough*.55)*ao*1.45;
+    #ifdef GHOST
+    c+=(dc+f0*(1.-rough)*.6)*(head(vP,n,.15)+tail(vP)); // чужую машину освещают наши фары
+    #endif
   }
   return c;
 }
@@ -68,7 +71,7 @@ function carMat(name, inside = 0, o = {}) {
     uniform vec3 uBase,uEm; uniform float uRough,uMetal; ${art ? 'uniform sampler2D uMap;' : ''}
     void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz, V=normalize(cameraPosition-vP), n=normalize(vN)*(gl_FrontFacing?1.:-1.); vec3 base=uBase; float ins=${inside.toFixed(1)}, rough=uRough;
       ${art === 1 ? 'base=texture2D(uMap,vec2((lp.z+2.2)/4.1,(lp.y-.15)/.8)).rgb;' : art === 2 ? 'base=texture2D(uMap,vec2((lp.x+.72)/1.44,1.-(lp.z-.75)/1.15)).rgb;' : art === 3 ? 'base=texture2D(uMap,vec2((lp.x+.6)/1.2,(lp.z+.75)/1.25)).rgb;' : art === 4 ? 'base=texture2D(uMap,vT).rgb;' : ''}
-      ${art && art < 4 ? 'base*=.84;' : ''} ${inside && name === 'Strip' ? 'base*=.26;' : ''}
+      ${art && art < 4 ? 'base*=.84;' : ''} ${art && art < 4 || name === 'Paint' ? 'base*=uTint;' : ''} ${inside && name === 'Strip' ? 'base*=.26;' : ''}
       ${inside ? '' : /* glsl */`
       // внутренняя сторона стоек, рамок и дверей видна из салона: обшивка вместо краски
       vec3 ln=mat3(uCarInv)*n; if(uCock>.5&&lp.y>1.30&&lp.y<1.345&&lp.z>.33&&lp.z<.44&&abs(lp.x)<.72){ ins=1.; base=min(base,vec3(.03)); rough=.95; } else if(uCock>.5&&lp.y>.55&&lp.y<1.42&&abs(lp.z+.38)<1.1&&dot(ln,vec3(lp.x,(lp.y-1.)*.8,(lp.z+.36)*.55))<0.&&abs(lp.x)<.80){ ins=1.; base=min(base,vec3(.055,.05,.046)); rough=.9; }`}
@@ -219,7 +222,7 @@ function buildCar(data, mir) {
   const sg = [0, 0, 0, 0], wAxis = v3(0, .555, .83).normalize(), rf = (g, c, px, f, x, y) => { g.fillStyle = c; g.font = `${f} ${px}px "Sofia Sans",Arial`; g.fillText(...x, ...y); };
 
   return {
-    car, body, nav, pine, mirs, M, wsM, lensM, eye: v3(.36, 1.130, -.30), radioMesh,
+    car, body, nav, pine, mirs, M, wsM, lensM, wheelG: wheels, ext: [glassM, stripM, lensM, plateM], eye: v3(.36, 1.130, -.30), radioMesh,
     dent(x, y, z, dx, dz, d) { const A = UC.uDn.value, D = UC.uDd.value; let i = A.findIndex(a => a.w > 0 && Math.hypot(a.x - x, a.z - z) < .45); if (i < 0) { i = A.findIndex(a => a.w <= 0); if (i < 0) i = A.reduce((b, a, k) => a.w < A[b].w ? k : b, 0); A[i].set(x, y, z, 0); D[i].set(dx, 0, dz); } A[i].w = Math.min(.24, Math.hypot(A[i].w, d)); UC.uDk.value = 1; this.plates(); },
     fix() { for (const a of UC.uDn.value) a.w = 0; UC.uDk.value = 0; UC.uSnB.value.set(0, 0, 0, .2); wsM.uniforms.uS.value.set(0, 0, 0); this.plates(); },
     plates() { for (const [o, x, y, z] of [[pf, 0, .352, 1.999], [pr, 0, .642, -2.074]]) { o.position.set(x, y, z); UC.uDn.value.forEach((a, i) => { if (a.w > 0) { const k = 1 - smooth(0, .8, Math.hypot(x - a.x, (y - a.y) * .8, z - a.z)); o.position.addScaledVector(UC.uDd.value[i], a.w * k); } }); } },

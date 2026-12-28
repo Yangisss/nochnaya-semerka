@@ -17,6 +17,29 @@
         "t": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
+    },
+    "online": {
+      "open": {
+        ".read": true,
+        "$room": {
+          "$id": {
+            ".write": "auth != null && $id.beginsWith(auth.uid + '-') && $id.length <= 48 && $room.matches(/^[0-9]{6}$/)",
+            ".validate": "newData.val() === now"
+          }
+        }
+      },
+      "room": {
+        "$room": {
+          ".read": "auth != null",
+          "$id": {
+            ".write": "auth != null && $id.beginsWith(auth.uid + '-') && $id.length <= 48 && $room.matches(/^[0-9]{6}$/)",
+            ".validate": "newData.hasChildren(['n', 's'])",
+            "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "s": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
     }
   }
 }
