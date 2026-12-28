@@ -47,8 +47,8 @@ class Sound {
   // снег: мягкий тяжёлый удар и шорох осыпающихся комьев
   whump(v) { if (!this.on) return; const t = this.c.currentTime; this.osc('sine', 66, t, .006, .30, .75 * v, this.in, 30); this.knock(.8 * v, 420, .32); for (const [d, l, a, f] of [[0, .55, .75, 1500], [.10, .9, .42, 3200]]) { const s = this.c.createBufferSource(), q = this.c.createBiquadFilter(); s.buffer = this.cr; q.type = 'lowpass'; q.frequency.value = f; s.connect(q); this.env(q, t + d, .02, l, a * v).connect(this.in); s.start(t + d, Math.random() * Math.max(0, this.cr.duration - 1.2)); s.stop(t + d + l + .1); } }
   note(n) { return 440 * Math.pow(2, (n - 69) / 12); }
-  song(S) { // песня из файла: грузится, когда станцию включили в первый раз
-    if (this.sg || this.sgWait) return; this.sgWait = 1; fetch(S.src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => { const s = this.sg = this.c.createBufferSource(), g = this.c.createGain(); g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = S.skip || 0; s.loopEnd = b.duration; s.connect(g); g.connect(this.radG); s.start(0, S.skip || 0); this.sgG = g; }).catch(e => { console.warn('песня не загрузилась', e); S.f = 'НЕТ СИГНАЛА'; });
+  song(S) { // песня из файла: грузится, когда её станцию включили в первый раз
+    const L = this.sgs || (this.sgs = new Map()); if (L.has(S)) return; const q = { s: null, g: null }; L.set(S, q); fetch(S.src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => { const s = q.s = this.c.createBufferSource(), g = q.g = this.c.createGain(); g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = S.skip || 0; s.loopEnd = b.duration; s.connect(g); g.connect(this.radG); s.start(0, S.skip || 0); }).catch(e => { console.warn('песня не загрузилась', e); S.f = 'НЕТ СИГНАЛА'; });
   }
   music() { // простые собственные мелодии, такт за тактом
     const S = STATIONS[this.st]; if (S && S.src) this.song(S); if (!S || !S.bpm) { this.next = this.c.currentTime + .05; return; } const q = 15 / S.bpm;
@@ -74,7 +74,7 @@ class Sound {
   }
   update(p, set, dt) {
     if (!this.on) return; const t = this.c.currentTime, go = (a, v, k = .05) => a.setTargetAtTime(v, t, k), V = set.vol, ST = STATIONS[this.st], play = (!p.paused || p.prev) && ST && !!ST.f, D = play && !set.mute ? 1 - .45 * clamp(V.rad / 100, 0, 1) : 1, cock = p.cock, sn = V.snow / 100, C = clamp;
-    go(this.master.gain, set.mute || p.paused ? 0 : V.all / 100 * 1.15, .06); go(this.radB.gain, set.mute || !play ? 0 : V.all / 100 * 1.15, .06); go(this.in.gain, .8 * D, .15); go(this.cab.frequency, cock ? (INSIDE ? 14000 : 2600) : 15000); go(this.boom.gain, cock && !INSIDE ? 5 : 0); go(this.body.gain, cock && !INSIDE ? 4 : 0); go(this.wet.gain, cock ? (INSIDE ? .05 : .22) : .03);
+    go(this.master.gain, set.mute || p.paused ? 0 : V.all / 100 * 1.15, .06); go(this.radB.gain, set.mute || !play ? 0 : V.all / 100 * 1.15 * (VC.duck ? .45 : 1), .12); go(this.in.gain, .8 * D, .15); go(this.cab.frequency, cock ? (INSIDE ? 14000 : 2600) : 15000); go(this.boom.gain, cock && !INSIDE ? 5 : 0); go(this.body.gain, cock && !INSIDE ? 4 : 0); go(this.wet.gain, cock ? (INSIDE ? .05 : .22) : .03);
     // мотор: соседние кольца плавно смешиваются; выше записанных оборотов тон растёт чуть медленнее
     const TOP = RPMS[RPMS.length - 1], r0 = Math.max(300, p.rpm * (1 + .010 * Math.sin(t * 9.1) * C(1500 / p.rpm, 0, 1) + .006 * Math.sin(t * 2.7))), rpm = r0 < TOP ? r0 : TOP * (r0 / TOP) ** .86, ld = C(p.load, 0, 1); let i = 0; while (i < RPMS.length - 2 && rpm > RPMS[i + 1]) i++; const x = C(Math.log(rpm / RPMS[i]) / Math.log(RPMS[i + 1] / RPMS[i]), 0, 1);
     this.eng.forEach((e, k) => { go(e.g.gain, k === i ? Math.cos(x * 1.5708) : k === i + 1 ? Math.sin(x * 1.5708) : 0, .02); e.s.playbackRate.setTargetAtTime(C(rpm / e.p, .3, 2.6), t, .012); });
@@ -85,7 +85,7 @@ class Sound {
     go(this.slipG.gain, sl ** 1.2 * .42 * (dim + .3) / 1.3 * sn, .05); this.slp.playbackRate.setTargetAtTime(.8 + sl * .25 + C(v / 40, 0, .2), t, .06); go(this.slipR.gain, sl * .28 * (dim + 1) / 2 * sn, .05);
     go(this.windG.gain, C((v - 7) / 30, 0, 1) ** 1.5 * .30 * V.wind / 100 * D); go(this.windF.frequency, 300 + v * 20);
     for (const b of p.bumps) this.knock(C(b, 0, 1) * .5 * sn, 260, .09, 62);
-    go(this.radG.gain, V.rad / 100 * (cock || p.prev ? 1 : .7) * (ST && ST.src ? 1.35 : RADK)); if (play) this.music(); else this.next = t + .1; if (this.sg) { const on = play && ST.src; go(this.sgG.gain, on ? .62 : 0, .04); this.sg.playbackRate.value = on ? 1 : 0; } // на паузе песня ждёт
+    go(this.radG.gain, V.rad / 100 * (cock || p.prev ? 1 : .7) * (ST && ST.src ? 1.35 : RADK)); if (play) this.music(); else this.next = t + .1; if (this.sgs) for (const [k, q] of this.sgs) if (q.s) { const on = play && ST === k; go(q.g.gain, on ? .62 : 0, .04); q.s.playbackRate.value = on ? 1 : 0; } // на паузе песня ждёт
     this.an.getByteFrequencyData(this.fd); for (let i = 0; i < 12; i++) this.bars[i] += (this.fd[1 + (i * i * .3 + i) | 0] / 255 - this.bars[i]) * Math.min(1, dt * 16);
   }
 }
@@ -95,4 +95,4 @@ const RADK = 2.2, STATIONS = [ // RADK: мелодии тише песни, по
   { id: 'phk', n: 'ЗАНОС', f: '104.5 FM', bpm: 132, key: 54, prog: [[54], [54], [50], [49]], mel: [12, null, null, 12, null, null, 15, null, 14, null, 12, null, 10, null, 7, null, 12, null, null, 12, null, null, 17, null, 15, null, 14, null, 10, null, 14, null] },
   { id: 'off', n: 'ВЫКЛ', f: '' },
 ];
-if (window.SONG) STATIONS.splice(0, STATIONS.length, { id: 'song', ...window.SONG }, { id: 'off', n: 'ВЫКЛ', f: '' }); // есть своя песня: в магнитоле только она
+if (window.SONGS) STATIONS.splice(0, STATIONS.length, ...window.SONGS.map(s => ({ id: 'song', ...s })), { id: 'off', n: 'ВЫКЛ', f: '' }); // есть свои песни: в магнитоле только они

@@ -6,11 +6,11 @@ const NMAX = 8, NRATE = 100, NSEE = 260, NCODE = /^\d{6}$/; // игроков в
 const TINT = [['Белый', [1, 1, 1]], ['Вишня', [.50, .07, .08]], ['Синий', [.10, .22, .60]], ['Зелёный', [.10, .36, .20]], ['Жёлтый', [.95, .66, .12]], ['Чёрный', [.07, .07, .08]]];
 let srvB = Date.now() - performance.now(); const srv = () => srvB + performance.now() + NET.off, // время сервера; performance.now идёт ровно, а Date.now скачет на целую миллисекунду
   others = () => [...NET.all.values()];
-const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64 };
+const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 128 };
 
 // ---------- Состояние машины одной строкой ----------
 function netPack() {
-  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0), run = G.mode === 'drive' ? 1 : 0;
+  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0;
   return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join();
 }
 function netParse(q) { // чужим данным не верим: всё, что не похоже на число, отбрасываем
@@ -47,18 +47,18 @@ async function netEnter(code, open, first) {
   await netTime(NET.me.set(netSay())); // первая запись сразу показывает, пускают ли правила
   NET.info[1].on('value', s => { const was = NET.up; NET.up = s.val() ? 1 : 0; if (NET.up) netHello(); else if (was) toast('Связь пропала, подключаюсь заново…'); });
   const got = s => netGot(s.key, s.val()), bad = e => netKick(netErr(e)); NET.room.on('child_added', got, bad); NET.room.on('child_changed', got, bad); NET.room.on('child_removed', s => netGone(s.key), bad);
-  clearInterval(NET.timer); NET.timer = setInterval(netTick, NRATE); tab = 'net'; from = 'menu'; $('panel').classList.remove('on', 'side'); G.seat = 0; garSee(); document.body.classList.add('net'); drive(); netList();
+  clearInterval(NET.timer); NET.timer = setInterval(netTick, NRATE); tab = 'net'; from = 'menu'; $('panel').classList.remove('on', 'side'); G.seat = 0; garSee(); document.body.classList.add('net'); drive(); talkJoin(); netList();
   if (!TIP.html || TIP.i < 0) toast(L.length ? `Комната ${code}, игроков: ${NET.all.size + 1}` : open ? 'Пока никого. Другие игроки появятся рядом' : `Комната ${code}. Позвать друга можно на паузе`);
 }
 function netHello() { // после каждого подключения: сервер сам уберёт игрока, если связь оборвётся
-  NET.me.onDisconnect().remove(); if (NET.open) { NET.reg.onDisconnect().remove(); NET.reg.set(firebase.database.ServerValue.TIMESTAMP).catch(() => { }); } NET.last = ''; netTick(); }
+  NET.me.onDisconnect().remove(); if (VC.ref) VC.ref.onDisconnect().remove().catch(() => { }); if (NET.open) { NET.reg.onDisconnect().remove(); NET.reg.set(firebase.database.ServerValue.TIMESTAMP).catch(() => { }); } NET.last = ''; netTick(); }
 const netSay = () => ({ n: S.name, s: Math.round(srv()) + ',' + (NET.last = netPack()) });
 function netTick() {
   if (!NET.on || !NET.up) return; const now = performance.now(), dt = now - NET.sentAt, q = netPack(), still = G.mode !== 'drive' || q === NET.last; if (G.mode === 'drive') NET.hid = now; else if (now - NET.hid > 15 * 60000) return netKick('Вы долго стояли на паузе и вышли из комнаты.');
   const wait = still && q === NET.last ? G.mode === 'drive' ? 700 : 5000 : NET.all.size ? 0 : 2500; if (dt < wait) return; NET.sentAt = now; NET.me.set(netSay()).catch(e => { if (/permission/i.test(e.code || e.message)) netKick(netErr(e)); });
 }
 function netLeave() {
-  if (!NET.on) return; NET.on = 0; clearInterval(NET.timer); NET.room.off(); for (const r of NET.info) r.off(); for (const id of [...NET.all.keys()]) netGone(id, 1); document.body.classList.remove('net'); $('nl').innerHTML = '';
+  if (!NET.on) return; talkLeave(); NET.on = 0; clearInterval(NET.timer); NET.room.off(); for (const r of NET.info) r.off(); for (const id of [...NET.all.keys()]) netGone(id, 1); document.body.classList.remove('net'); $('nl').innerHTML = '';
   const db = NET.db, end = [NET.me, ...(NET.open ? [NET.reg] : [])].map(r => { r.onDisconnect().cancel().catch(() => { }); return r.remove().catch(() => { }); }); Promise.race([Promise.all(end), new Promise(r => setTimeout(r, 3000))]).then(() => { if (!NET.on && !NET.job) db.goOffline(); }); // соединение держим, только пока играют
   if (/[?&]room=/.test(location.search)) history.replaceState(null, '', location.pathname);
 }
@@ -152,23 +152,23 @@ function netNear() { // клавиша J: к ближайшему, до кого
 const tagV = v3();
 function netHud(dt) {
   if (!NET.on || G.mode !== 'drive') return;
-  const put = []; for (const o of others().sort((a, b) => a.d - b.d)) { const t = o.tag; let on = o.v && S.hud && o.d < 180; if (on) { tagV.set(o.x, o.v.car.position.y + (o.v.moto ? 2.15 : 1.85), o.z).applyMatrix4(vp); const x = tagV.x, y = tagV.y; on = tagV.z < 1 && Math.abs(x) < 1.1 && Math.abs(y) < 1.1; if (on) { const s = o.name + (o.n.f & FL.pause ? ', пауза' : o.age > 2500 ? ', нет связи' : o.d > 45 ? `, ${Math.round(o.d / 5) * 5} м` : ''); if (o.ts !== s) t.textContent = o.ts = s; const X = (x * .5 + .5) * innerWidth, w = s.length * 4.8; let Y = (.5 - y * .5) * innerHeight; for (const q of put) if (Math.abs(q[0] - X) < q[2] + w && Math.abs(q[1] - Y) < 21) Y = q[1] - 21; put.push([X, Y, w]); /* имена не налезают друг на друга */ t.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`; t.style.opacity = smooth(180, 110, o.d).toFixed(2); } } if (o.vis !== !!on) t.hidden = !(o.vis = !!on); }
+  const put = []; for (const o of others().sort((a, b) => a.d - b.d)) { const t = o.tag; let on = o.v && S.hud && o.d < 180; if (on) { tagV.set(o.x, o.v.car.position.y + (o.v.moto ? 2.15 : 1.85), o.z).applyMatrix4(vp); const x = tagV.x, y = tagV.y; on = tagV.z < 1 && Math.abs(x) < 1.1 && Math.abs(y) < 1.1; if (on) { const s = o.name + (o.n.f & FL.pause ? ', пауза' : o.age > 2500 ? ', нет связи' : o.d > 45 ? `, ${Math.round(o.d / 5) * 5} м` : ''); if (o.ts !== s) t.textContent = o.ts = s; const say = o.say && performance.now() < o.sayT && S.chat ? o.say : ''; if (t.dataset.say !== say) t.dataset.say = say; if (o.tk !== o.talk) t.classList.toggle('talk', !!(o.tk = o.talk)); const X = (x * .5 + .5) * innerWidth, w = s.length * 4.8; let Y = (.5 - y * .5) * innerHeight; for (const q of put) if (Math.abs(q[0] - X) < q[2] + w && Math.abs(q[1] - Y) < 21) Y = q[1] - 21; put.push([X, Y, w]); /* имена не налезают друг на друга */ t.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`; t.style.opacity = smooth(180, 110, o.d).toFixed(2); } } if (o.vis !== !!on) t.hidden = !(o.vis = !!on); }
   if ((NET.listT += dt) > .5) netList();
 }
 const netGap = o => { const d = Math.round(o.n.s - car.s); return o.n.f & FL.pause ? 'пауза' : Math.abs(d) < 8 ? 'рядом' : (Math.abs(d) < 1000 ? Math.abs(d) + ' м' : km(Math.abs(d)) + ' км') + (d > 0 ? ' впереди' : ' сзади'); };
 function netRows() { return [{ me: 1, name: S.name, p: G.pts, dr: G.dr + (G.wd || 0) }, ...others().filter(o => srv() - o.n.t < 75000).map(o => ({ o, name: o.name, p: o.n.pts, dr: o.n.dr }))].sort((a, b) => b.p - a.p); }
 function netList() {
-  NET.listT = 0; if (!NET.on) return; const L = netRows(); $('nl').innerHTML = L.slice(0, NMAX).map(r => `<li${r.me ? ' class="me"' : ''}><span>${esc(r.name)}</span><b>${num(r.p)}</b><i>${r.dr > 15 ? '+' + num(r.dr) : r.me ? '' : netGap(r.o)}</i></li>`).join('');
+  NET.listT = 0; if (!NET.on) return; const L = netRows(); $('nl').innerHTML = L.slice(0, NMAX).map(r => `<li class="${r.me ? 'me' : ''}${r.o && r.o.talk ? ' talk' : ''}"><span>${esc(r.name)}</span><b>${num(r.p)}</b><i>${r.dr > 15 ? '+' + num(r.dr) : r.me ? '' : netGap(r.o)}</i></li>`).join('');
   if (tab === 'net' && $('panel').classList.contains('on') && $('np')) $('np').innerHTML = netPlayers();
 }
 setInterval(() => { if (NET.on && G.mode === 'pause') netList(); }, 1000);
 
 // ---------- Вкладка «Онлайн» ----------
-function netPlayers() { return netRows().map(r => `<li${r.me ? ' class="me"' : ''}><span>${esc(r.name)}${r.me ? ' (вы)' : ''}</span><i>${r.me ? '' : netGap(r.o)}</i><strong>${num(r.p)}</strong>${r.me ? '<b></b>' : `<button class="txt" data-go="${esc(r.o.id)}">Догнать</button>`}</li>`).join(''); }
+function netPlayers() { return netRows().map(r => `<li class="${r.me ? 'me' : ''}${r.o && r.o.talk ? ' talk' : ''}"><span>${esc(r.name)}${r.me ? ' (вы)' : ''}</span><i>${r.me ? '' : [netGap(r.o), vcState(r.o)].filter(Boolean).join(', ')}</i><strong>${num(r.p)}</strong>${r.me ? '<b></b>' : `<div><button class="txt" data-go="${esc(r.o.id)}">Догнать</button><button class="txt" data-hide="${esc(r.o.id)}">${TALK.hide.has(uidOf(r.o.id)) ? 'Вернуть' : 'Заглушить'}</button></div>`}</li>`).join(''); }
 function drawNet() {
-  if (tab !== 'net') return; const dis = NET.job ? ' disabled' : '', err = NET.st ? `<p class="er" role="alert">${esc(NET.st)}</p>` : '', set = '<div class="row"><span>Цвет, стиль, фото</span><button class="txt" data-tab="gar">Открыть гараж</button></div>' + ROW(['Столкновения с игроками', seg('hit', YN)]);
+  if (tab !== 'net') return; const dis = NET.job ? ' disabled' : '', err = NET.st ? `<p class="er" role="alert">${esc(NET.st)}</p>` : '', set = '<h3>Голос</h3>' + ROW(['Мой микрофон', seg('vc', [[0, 'Выкл'], [1, 'По кнопке'], [2, 'Всегда']])]) + ROW(['Как слышно других', seg('vm', [[0, 'Рядом'], [1, 'Рация']])]) + ROW(['Громкость голосов', rng_('vol.voice', 0, 200, ' %')]) + `<p>${esc(VC.note)}${VC.note ? ' ' : ''}${S.vc === 1 ? 'Держите <kbd>Z</kbd> или значок микрофона, чтобы говорить. ' : ''}${S.vm ? 'Рация: слышно всех в комнате.' : 'Рядом: чем дальше машина, тем тише, и слышно, с какой стороны говорят.'} Пока голос включён, игроки комнаты связаны напрямую и технически могут узнать ваш IP-адрес.</p><h3>Комната</h3>` + ROW(['Чат на экране', seg('chat', YN)]) + ROW(['Столкновения с игроками', seg('hit', YN)]);
   if (!BRD.url) { $('rows').innerHTML = '<p>Онлайн ещё не подключён: нужны настройки Firebase в файле lb.js.</p>' + set; return; }
-  if (NET.on) { $('rows').innerHTML = `<p class="who"><b>Комната ${NET.code}</b><button class="txt" data-net="copy">Позвать друга</button><button class="txt" data-net="out">Выйти из комнаты</button></p><p>${NET.open ? 'Открытая комната: сюда попадают все, кто нажал «Быстрая игра».' : 'Друзья входят по этому коду или по ссылке.'}<span class="dk"> Клавиша J переносит к ближайшему игроку.</span></p><ul class="top np" id="np">${netPlayers()}</ul>${set}`; return; }
+  if (NET.on) { $('rows').innerHTML = `<p class="who"><b>Комната ${NET.code}</b><button class="txt" data-net="copy">Позвать друга</button><button class="txt" data-net="out">Выйти из комнаты</button></p><p>${NET.open ? 'Открытая комната: сюда попадают все, кто нажал «Быстрая игра».' : 'Друзья входят по этому коду или по ссылке.'}<span class="dk"> Клавиша J переносит к ближайшему игроку.</span></p><ul class="top np" id="np">${netPlayers()}</ul><h3>Чат</h3><ul id="cp" tabindex="0" aria-label="Сообщения"></ul><form id="cf2"><input id="ci2" maxlength="120" autocomplete="off" placeholder="Сообщение" aria-label="Сообщение"><button class="big" type="submit">Отправить</button></form>${set}`; chatDraw(); $('cp').scrollTop = 1e6; return; }
   const v = ['nn', 'nc'].map(i => $(i) && $(i).value), wait = NET.job ? '<p>Подключаюсь…</p>' : '', name = S.name && S.uid ? `<p>Вы играете как <b>${esc(S.name)}</b>. Имя меняется во вкладке «Топ».</p>` : `<label for="nn">Имя</label><input id="nn" maxlength="16" autocomplete="off" spellcheck="false" value="${esc(S.name || '')}">`;
   $('rows').innerHTML = `<form id="ncf" class="fm in">${NET.ask ? `<p>Вас позвали в комнату <b>${NET.ask}</b>.</p>` : '<p>Катайтесь вместе по одной дороге, до ' + NMAX + ' машин в комнате.</p>'}${name}<div class="acts">${NET.ask ? `<button class="big" type="button" data-net="ask"${dis}>Войти в комнату</button><button class="txt" type="button" data-net="quick"${dis}>Быстрая игра</button>` : `<button class="big" type="button" data-net="quick"${dis}>Быстрая игра</button>`}<button class="txt" type="button" data-net="new"${dis}>Комната для друзей</button></div><label for="nc">Код комнаты</label><div class="ln"><input id="nc" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="6 цифр"><button class="txt" type="submit"${dis}>Войти по коду</button></div>${wait}${err}</form>${set}`;
   if (v[0] !== undefined && v[0] !== null && $('nn')) $('nn').value = v[0]; if (v[1]) $('nc').value = v[1];
@@ -178,7 +178,7 @@ async function netShare() {
   try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована, отправьте её другу'); } catch (e) { prompt('Ссылка на комнату', url); }
 }
 function netClick(b) {
-  const d = b.dataset; if (d.go) { const o = NET.all.get(d.go); if (o) { back(); netTo(o); } return true; } if (!d.net) return false;
+  const d = b.dataset; if (d.hide) { talkHide(d.hide); netList(); return true; } if (d.go) { const o = NET.all.get(d.go); if (o) { back(); netTo(o); } return true; } if (!d.net) return false;
   if (d.net === 'copy') netShare(); else if (d.net === 'out') menu(); else if (d.net === 'ask') netJoin('code', NET.ask); else netJoin(d.net); return true;
 }
 function netCode() { const c = $('nc').value.replace(/\D/g, ''); if (!NCODE.test(c)) { NET.st = 'Код комнаты: 6 цифр.'; return drawNet(); } netJoin('code', c); }
