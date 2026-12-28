@@ -11,13 +11,13 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 // ---------- Физика: заднеприводная машина на снегу ----------
 // Мотор, сцепление и задние колёса — отдельные вращающиеся массы; кузов стоит на четырёх пружинах.
 const ALIGN = [0, .55, .85, 1]; // сила подруливания: выкл, слегка, средне, сильно
-const BOOST = 1.25, DRAG = .28; // тяга колёс и сопротивление воздуха: так «семёрка» примерно на четверть быстрее заводской
+const BOOST = 1.42, DRAG = .215, GRIP = 1.25; // тяга колёс, сопротивление воздуха и сцепление с дорогой (1 = голый укатанный снег, так в дрифте)
 const GEARS = [3.67, 2.10, 1.36, 1.0, .82], FINAL = 3.9, MASS = 1135, IZ = 1560, LA = 1.16, LB = 1.264, WRAD = .29, IE = .15, MW = 27, RPS = 9.5493;
 const TQ = [[0, 40], [800, 72], [1500, 95], [2200, 107], [3400, 116], [4500, 110], [5400, 98], [6000, 82], [6600, 55], [7000, 20]], torque = n => { let i = 1; while (i < TQ.length - 1 && n > TQ[i][0]) i++; const [a, b] = TQ[i - 1], [c, d] = TQ[i]; return lerp(b, d, clamp((n - a) / (c - a), 0, 1)); };
 const grip = s => Math.sin(1.5 * Math.atan(7.2 * s)), n1 = x => { const i = Math.floor(x), f = x - i, h = k => { const q = Math.sin(k * 127.1) * 43758.5453; return q - Math.floor(q); }; return lerp(h(i), h(i + 1), f * f * (3 - 2 * f)) * 2 - 1; };
 class Car {
   constructor() { this.fire = true; this.ign = 0; this.reset({ x: 0, z: 0, h: 0 }, 0); }
-  reset(p, s) { Object.assign(this, { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0, w: 0, steer: 0, sv: 0, gear: 1, rpm: 850, we: 89, ww: 0, lock: false, ta: 0, cut: false, load: 0, tg: 0, spin: 0, shift: 0, s, u: 0, ax: 0, ay: 0, rf: 0, rr: 0, vd: 0, beta: 0, slip: 0, slipF: 0, vf: 0, vl: 0, sp: 0, bump: 0, bank: 0, hb: 0, thr: 0, brk: 0, hz: 0, hv: 0, px: 0, pv: 0, rz: 0, rv: 0, wh: [0, 0, 0, 0], knocks: [], di: 0 }); }
+  reset(p, s) { Object.assign(this, { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0, w: 0, steer: 0, sv: 0, gear: 1, rpm: 850, we: 89, ww: 0, lock: false, ta: 0, cut: false, load: 0, tg: 0, spin: 0, shift: 0, s, u: 0, ax: 0, ay: 0, rf: 0, rr: 0, vd: 0, ds: 0, bt: 0, ct: 0, gt: 0, dh: 0, beta: 0, slip: 0, slipF: 0, vf: 0, vl: 0, sp: 0, bump: 0, bank: 0, hb: 0, thr: 0, brk: 0, hz: 0, hv: 0, px: 0, pv: 0, rz: 0, rv: 0, wh: [0, 0, 0, 0], knocks: [], di: 0 }); }
   start() { this.ign = .85; this.fire = false; }
   step(dt, I, road) {
     const sh = Math.sin(this.h), ch = Math.cos(this.h), vf = this.vx * sh + this.vz * ch, vl = this.vx * ch - this.vz * sh, sp = Math.hypot(vf, vl), L = LA + LB, as = S.assist / 100;
@@ -25,7 +25,7 @@ class Car {
     // руль: водитель задаёт увод передних колёс, а сами колёса тянет туда, куда едет машина — отсюда живой самовозврат в заносе
     const vlf = vl + LA * this.w, al = vf > 1.5 ? clamp(Math.atan2(vlf, vf), -.62, .62) * smooth(2, 7, sp) : 0, tgt = clamp(I.steer * lerp(.58, .150, smooth(2, 17, sp)) * (1 + .7 * this.di) + al * (.26 + .72 * as), -.64, .64), wn = 17 * (.4 + .6 * S.steer / 100);
     // подруливание, часть 1: руль против заноса выравнивает машину
-    const cat = S.align && I.hb < .2 ? clamp(I.steer * Math.sign(al), 0, 1) * smooth(.05, .16, Math.abs(beta)) * (1 - this.di * smooth(.15, .5, I.thr)) : 0; // в дрифте с газом руль против заноса держит угол, а не выравнивает
+    const cat = S.align && I.hb < .2 && !this.ds ? clamp(I.steer * Math.sign(al), 0, 1) * smooth(.05, .16, Math.abs(beta)) * (1 - this.di * smooth(.15, .5, I.thr)) : 0; // в дрифте с газом руль против заноса держит угол, а не выравнивает
     // часть 2: игра смотрит вперёд по дороге и сама доворачивает колёса, чтобы машина вписалась в поворот и держала свою полосу
     const hp = ALIGN[S.align] || 0, on = hp && I.hb < .2 && this.gear > 0 && vf > 0 ? smooth(3, 8, sp) * (1 - this.di) : 0; let ln = 0; this.ease = 1;
     if (on > 0) {
@@ -33,11 +33,11 @@ class Car {
       this.ut = clamp(as_ > .08 || this.ut === undefined ? pu : this.ut, -LM, LM); // отпустили руль: держим ту полосу, куда ехали
       const D = 4 + sp * .6, p = road.at(this.s + D), e = Math.atan2(p.x + Math.cos(p.h) * this.ut - this.x, p.z - Math.sin(p.h) * this.ut - this.z) - this.h - beta, se = Math.sin(e);
       if (Math.cos(e) > .3) {
-        const need = clamp(2 * se / D * sp * sp, -5.2, 5.2), sl = Math.tan(Math.asin(need / 6.2) / 1.5) / 7.2 - (this.w - need / sp) * .035; // боковое ускорение для этой дуги и увод колёс, который его даст
+        const need = clamp(2 * se / D * sp * sp, -5.2 * GRIP, 5.2 * GRIP), sl = Math.tan(Math.asin(need / (6.2 * GRIP)) / 1.5) / 7.2 - (this.w - need / sp) * .035; // боковое ускорение для этой дуги и увод колёс, который его даст
         const edge = smooth(LM + .2, ROAD - .1, Math.abs(pu)) * (st * pu > 0 ? 1 : 0), mine = st * sl > 0 ? .55 : .10; // водитель главнее: помощь слабеет, пока он рулит сам, и крепнет только у обочины
         ln = clamp(sl, -.20, .20) * hp * on * Math.max(lerp(1, mine, smooth(.05, .5, as_)), .7 * edge);
       }
-      if (S.align > 2) { const t = road.nextTurn(this.s), d = t ? t.s + (t.e - t.s) * .25 - this.s : 999, vm = t ? Math.sqrt(t.R * 4.6) : 99; if (t && t.e - (t.e - t.s) * .3 > this.s) this.ease = 1 - (1 - this.di) * smooth(0, 2.5, sp - Math.sqrt(vm * vm + 2 * 1.6 * Math.max(0, d))); } // «сильно» ещё и сбрасывает газ перед крутым поворотом
+      if (S.align > 2) { const t = road.nextTurn(this.s), d = t ? t.s + (t.e - t.s) * .25 - this.s : 999, vm = t ? Math.sqrt(t.R * 4.6 * GRIP) : 99; if (t && t.e - (t.e - t.s) * .3 > this.s) this.ease = 1 - (1 - this.di) * smooth(0, 2.5, sp - Math.sqrt(vm * vm + 2 * 1.6 * Math.max(0, d))); } // «сильно» ещё и сбрасывает газ перед крутым поворотом
     } else this.ut = undefined;
     this.sv += ((clamp(tgt + ln, -.64, .64) - this.steer) * wn * wn - this.sv * wn * 1.7) * dt; this.sv = clamp(this.sv, -5.2 * S.steer / 100, 5.2 * S.steer / 100); this.steer = clamp(this.steer + this.sv * dt, -.64, .64);
     // коробка
@@ -49,14 +49,22 @@ class Car {
       if (this.gear < 5 && this.tg > .45 && this.rpm > (sl ? 6250 : lerp(2600, 5650, thr)) && gr * up > 1500 + 900 * thr && (thr > .05 || gr > 4300)) this.change(1);
       else if (this.gear > 1 && this.tg > .5 && !(this.di > .5 && I.thr > .3 && sp > 7) && gr < lerp(1450, 2700, thr) && gr * dn < 5000) this.change(-1); }
     if (this.shift > 0) this.shift = Math.max(0, this.shift - dt / .40); const open_ = this.shift > .32; if (open_) thr = this.down ? .35 : 0;
-    const ab = Math.abs(beta); if (cat > 0) this.di = Math.max(0, this.di - dt * 2.2 * cat); const gas = I.thr > .3 && this.gear > 0 && vf > 3; // намеренный занос: начат ручником или газом с рулём, держится, пока открыт газ; отпустили газ — машина выравнивается
-    if (hb > .3 && sp > 5) this.di = 1; else if (gas && ab > .13 && this.di > .5) this.di = Math.min(1, this.di + dt * 1.5); else if (I.thr > .7 && gas && ab > .22 && I.steer * beta < -.05) this.di = Math.min(1, this.di + dt * 5); else this.di = Math.max(0, this.di - dt * (gas ? 2.5 : 1.8)); // выровнялась: дрифт окончен, обратного рывка нет
-    const dk = this.di * smooth(.10, .20, ab); if (this.di < .05) this.vd = sp; else this.vd = Math.max(this.vd || 0, sp); // vd: скорость, с которой вошли в дрифт
+    const ab = Math.abs(beta); if (cat > 0) this.di = Math.max(0, this.di - dt * 2.2 * cat); 
+    // дрифт (ds: в какую сторону повёрнут нос, bt: какой угол держим). Начинается ручником или газом с рулём и сам не кончается, пока открыт газ
+    const gas = I.thr > .3 && this.gear > 0 && vf > 3; this.gt = gas ? .45 : Math.max(0, this.gt - dt); this.dh = hb > .3 && sp > 5 ? .9 : Math.max(0, this.dh - dt); // короткий сброс газа дрифт не рвёт
+    if (this.ds) {
+      const b = -beta * this.ds, st = I.steer * this.ds, nt = road.at(this.s + 6 + sp).h - road.at(this.s).h, back = nt * this.ds < -.12 ? .3 : 1.1; this.ct = st < -.6 ? this.ct + dt : 0;
+      if (this.ct > back) this.bt -= 1.7 * dt; // руль долго против: водитель сам просит перекладку
+      else this.bt = clamp(this.bt + (st > 0 ? st * .9 : st * .5) * dt, Math.min(this.bt, .27), .72); // короткое подруливание меняет угол, но не выпрямляет машину
+      this.bt = clamp(this.bt, b - .35, b + .35);
+      if (!this.gt || sp < 4 || !this.gear || hb > .3) this.ds = 0; else if (b < .06 && this.ct > back) { this.ds = nt * this.ds < -.12 ? -this.ds : 0; this.bt = .4; this.ct = 0; if (!this.ds) this.di = 0; }
+    } else if (hb < .3 && gas && (this.dh > 0 && (ab > .07 || Math.abs(I.steer) > .4) || I.thr > .7 && ab > .30 && I.steer * beta < -.1)) { this.ds = ab > .07 ? -Math.sign(beta) : Math.sign(I.steer); this.bt = clamp(ab + .12, .42, .66); this.ct = 0; this.dh = 0; }
+    if (this.ds || hb > .3 && sp > 5) this.di = 1; else this.di = Math.max(0, this.di - dt * (gas ? 2.5 : 1.8)); if (this.di < .05) this.vd = sp; else this.vd = Math.max(this.vd || 0, sp); // di: насколько помощь уступает заносу; vd: скорость, с которой вошли в дрифт
     const tc = (1 - .80 * as * (1 - .85 * this.di) * smooth(1.6, 5.5 + 5 * this.di, this.spin)) * (1 - .85 * as * (1 - this.di) * smooth(.10, .26, ab)); // помощник не даёт впустую шлифовать снег
     this.ta += (thr * tc - this.ta) * Math.min(1, dt * 16); 
     if (this.rpm > 6450) this.cut = true; else if (this.rpm < 6250) this.cut = false;
     // вес на осях и сцепление с дорогой
-    const tr = clamp(this.ax, -7, 7) * MASS * .5 / L, rough = 1 - .25 * this.bank, Nf = MASS * 9.81 * LB / L - tr, Nr = MASS * 9.81 * LA / L + tr, cap = .585 * rough * Nr * (1 + .5 * clamp(this.wj || 0, -.3, .3)), capF = .66 * rough * Nf;
+    const tr = clamp(this.ax, -7, 7) * MASS * .5 / L, rough = (1 - .25 * this.bank) * lerp(GRIP, 1, this.di), Nf = MASS * 9.81 * LB / L - tr, Nr = MASS * 9.81 * LA / L + tr, cap = .585 * rough * Nr * (1 + .5 * clamp(this.wj || 0, -.3, .3)), capF = .66 * rough * Nf;
     // мотор — сцепление — задние колёса: четыре малых шага
     const vr = vl - LB * this.w, hd = dt / 4, eng = this.shift > 0 ? smooth(.32, .02, this.shift) : 1; let Fr = 0, Fyr = 0, te = 0;
     for (let k = 0; k < 4; k++) {
@@ -76,14 +84,13 @@ class Car {
     this.vx += (sh * ax + ch * ay) * dt; this.vz += (ch * ax - sh * ay) * dt; this.w += (LA * (Fyf * cs + Bf * sn) - LB * Fyr) / IZ * dt; this.w *= Math.exp(-dt * (.25 + 1.15 * as));
     const bl = lerp(.09, .72, this.di); if (Math.abs(beta) > bl) this.w += (beta - Math.sign(beta) * bl) * dt * lerp(13, 10, this.di) * as; // не даём развернуться
     if (cat > 0) { this.w += beta * cat * dt * 9; this.w *= Math.exp(-dt * 2.6 * cat); }
-    // дрифт под газом: угол держится сам, руль его увеличивает или уменьшает, а подруливание ведёт дугу вдоль дороги
-    if (dk > 0 && gas && hb < .3 && sp > 5) {
+    // дрифт под газом: угол держит игра, руль его меняет, а подруливание ведёт дугу вдоль дороги
+    if (this.ds && sp > 4) {
       const wp = (Fy * Math.cos(beta) - Fx * Math.sin(beta)) / MASS / sp, D = 5 + sp * .7, p = road.at(this.s + D), uT = clamp(this.u, -1.6, 1.6), e = Math.atan2(p.x + Math.cos(p.h) * uT - this.x, p.z - Math.sin(p.h) * uT - this.z) - this.h - beta, need = 2 * Math.sin(e) / D * sp; // wp: как быстро поворачивает сам путь машины
-      const ex = Math.cos(e) > .3 ? clamp(need - wp, -.26, .26) * hp * dk * (need * beta < 0 ? 1 : .35) : 0, c = Math.cos(ex * dt), s = Math.sin(ex * dt), vx = this.vx; this.vx = vx * c + this.vz * s; this.vz = this.vz * c - vx * s;
-      const grow = I.steer * beta < 0 ? 1 - smooth(.55, .80, ab) : 1, fade = lerp(.9, .12, smooth(.03, .15, Math.abs(need)) * (need * beta < 0 ? 1 : 0)); // на прямой занос сам понемногу гаснет
-      this.w += (wp + ex + I.steer * 1.1 * grow + beta * fade - this.w) * Math.min(1, dt * 7 * as * dk);
+      const ex = Math.cos(e) > .3 ? clamp(need - wp, -.38, .38) * hp : 0, c = Math.cos(ex * dt), s = Math.sin(ex * dt), vx = this.vx; this.vx = vx * c + this.vz * s; this.vz = this.vz * c - vx * s;
+      this.w += (wp + ex + this.ds * clamp((this.bt + beta * this.ds) * 5, -1.5, 1.5) - this.w) * Math.min(1, dt * 14 * as);
+      if (gas && !this.bank) { const a = clamp((this.vd - sp) * 2.2, 0, 5.5) * smooth(.3, .8, I.thr) * dt / sp; this.vx += this.vx * a; this.vz += this.vz * a; } // занос под газом не съедает скорость
     }
-    if (dk > 0 && gas && hb < .3 && !this.bank && sp > 4) { const a = clamp((this.vd - sp) * 2.2, 0, 5.5) * dk * smooth(.3, .8, I.thr) * dt / sp; this.vx += this.vx * a; this.vz += this.vz * a; } // занос под газом не съедает скорость
     if (sp < .35 && thr < .05) { const k = Math.exp(-dt * 7); this.vx *= k; this.vz *= k; this.w *= k; }
     this.x += this.vx * dt; this.z += this.vz * dt; this.h += this.w * dt;
     // бруствер
@@ -234,7 +241,7 @@ function frame(dt) {
   // салон
   if (live) { const sp = [0, 2.9, 1.25][G.wip]; if (G.wip || G.wipT > .01) { const per = sp || 1.25; if (!G.wipT) snd.swish(.10); G.wipT += live; if (G.wipT > .55 && G.wipT - live <= .55) snd.swish(.07); const c = G.wipT / per; if (c >= 1) G.wipT = G.wip ? 0 : 0; const act = 1.05; view.wipe(G.wipT < act ? G.wipT / act : 0); if (!G.wip && G.wipT > act) G.wipT = 0; view.wsM.uniforms.uW.value = (G.wipT + per * .3) % per; } else view.wsM.uniforms.uW.value = Math.min(9, view.wsM.uniforms.uW.value + live * .5);
     view.hands(car.steer * 5.6, car.hb, S.manual || car.gear > 1 ? car.shift : 0, live); view.gauges(Math.abs(car.ww) * 3.6, car.rpm, { thr: car.thr, hi: G.hi, hb: car.hb }); spring(pin, clamp(-car.ay * .1, -.9, .9), 60, 1.6, live); { const b = [pin[2], pin[3]]; spring(b, clamp(-car.ax * .1, -.9, .9), 60, 1.6, live); pin[2] = b[0]; pin[3] = b[1]; } view.pine.rotation.set(-pin[2], Math.sin(G.t * .7) * .5 + .4, pin[0]);
-    const t = world.road.nextTurn(car.s), d = t ? t.s - car.s : 0, on = t && d < 15, dist = !t ? 0 : on ? Math.max(0, Math.round((t.e - car.s) / 10) * 10) : Math.round(d / 10) * 10, v = t ? Math.round(Math.sqrt(t.R * 5.4) * 3.6 / 5) * 5 : 0, key = [t && t.dir, dist].join(); if (key !== navK) { navK = key; view.drawNav(t && (d < 420) ? t.dir : 0, dist, v, t ? t.ang : 1); }
+    const t = world.road.nextTurn(car.s), d = t ? t.s - car.s : 0, on = t && d < 15, dist = !t ? 0 : on ? Math.max(0, Math.round((t.e - car.s) / 10) * 10) : Math.round(d / 10) * 10, v = t ? Math.round(Math.sqrt(t.R * 5.4 * GRIP) * 3.6 / 5) * 5 : 0, key = [t && t.dir, dist].join(); if (key !== navK) { navK = key; view.drawNav(t && (d < 420) ? t.dir : 0, dist, v, t ? t.ang : 1); }
     if ((radT += live) > .06) { radT = 0; const s = STATIONS[S.st], n = new Date(); view.drawRadio(s.n, s.f ? s.f : `${n.getHours()}:${String(n.getMinutes()).padStart(2, '0')}`, s.f ? snd.bars : snd.bars.map(() => 0)); } }
   snd.update({ paused: G.mode !== 'drive', prev: G.mode === 'pause' && tab === 'snd', cock: G.cam === 0, rpm: car.rpm, load: car.load, fire: car.fire, wheel: car.ww, bank: car.bank, bumps: car.knocks.splice(0), v: car.sp, slip: Math.max(car.slip, car.slipF * .6, car.bank * .7 * Math.min(1, car.sp / 5)) }, S, dt); timed(() => render(dt)); hud();
 }
