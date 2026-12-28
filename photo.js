@@ -20,7 +20,7 @@ function photoOn() {
 }
 function photoOff() {
   mOut.uniforms.uG.value.set(1, 0, 0, 1); PH.ptr.clear(); G.cut = 1;
-  if (PH.from === 'pause') { mode('pause'); resize(); cameras(.001); from = 'pause'; open('Пауза', 'Продолжить'); } else { mode('drive'); resize(); snd.start(); }
+  if (PH.from === 'pause') { mode('pause'); resize(); cameras(.001); from = 'pause'; showPanel('Пауза', 'Продолжить'); } else { mode('drive'); resize(); snd.start(); }
 }
 function phTurn(dx, dy) { const q = .0055 * S.look / 100 * clamp(PH.fov / 50, .35, 1.2); PH.yaw -= dx * q; PH.pit = clamp(PH.pit + dy * q, -.35, 1.5); }
 function phPan(dx, dy) { // сдвиг точки, на которую смотрит камера, в плоскости экрана
