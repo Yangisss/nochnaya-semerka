@@ -151,7 +151,7 @@ function buildCar(data, mir) {
       if (red) for (const [a, b, c] of red) { g.strokeStyle = c; g.lineWidth = 12; g.beginPath(); g.arc(0, 0, R - 20, A0 + a / max * SW - Math.PI / 2, A0 + b / max * SW - Math.PI / 2); g.stroke(); }
       const n = max / step * sub; for (let i = 0; i <= n; i++) { const v = i / sub * step, a = A0 + v / max * SW, big = i % sub === 0; g.save(); g.rotate(a); g.fillStyle = IV; g.fillRect(big ? -3.5 : -1.8, -R + 14, big ? 7 : 3.6, big ? 32 : 18); g.restore(); if (big && Math.round(v / step) % div === 0) { g.fillStyle = IV; g.font = `600 ${font}px "Sofia Sans",Arial`; g.fillText(Math.round(v), Math.sin(a) * R * .63, -Math.cos(a) * R * .63); } }
       g.fillStyle = '#a8b8a4'; g.font = '600 22px "Sofia Sans",Arial'; g.fillText(unit, 0, R * .66); g.restore(); };
-    dial(D1, 80, 10, 5, [[50, 60, '#d8b21e'], [60, 80, '#d8281a']], 'об/мин ×100', 36, 1); dial(D2, 180, 20, 4, null, 'км/ч', 34, 1);
+    dial(D1, 80, 10, 5, [[50, 60, '#d8b21e'], [60, 80, '#d8281a']], 'об/мин ×100', 36, 1); dial(D2, 240, 40, 4, null, 'км/ч', 34, 1);
     g.fillStyle = '#020302'; g.strokeStyle = '#3a3f3b'; g.lineWidth = 2; g.fillRect(px(D2) - 62, py(DY) + 58, 124, 32); g.strokeRect(px(D2) - 62, py(DY) + 58, 124, 32); g.fillStyle = IV; g.font = '600 26px "Sofia Sans",Arial'; g.fillText('1 2 8 9 7', px(D2), py(DY) + 75);
     SM.forEach(([x, y], k) => { g.save(); g.translate(px(x), py(y)); const R = .0225 * PX; g.fillStyle = '#0b0e0c'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.strokeStyle = '#343935'; g.lineWidth = 4; g.stroke();
       const arc = (a, b, c) => { g.strokeStyle = c; g.lineWidth = 9; g.beginPath(); g.arc(0, 26, 66, -Math.PI / 2 + a, -Math.PI / 2 + b); g.stroke(); }; arc(-.95, .95, '#c9d8c4'); [() => arc(-.95, -.2, '#3fae4a'), () => { arc(-.95, -.6, '#d8281a'); arc(.7, .95, '#d8281a'); }, () => arc(-.95, -.65, '#d8281a'), () => arc(.6, .95, '#d8281a')][k]();
@@ -219,7 +219,7 @@ function buildCar(data, mir) {
         car.traverse(o => { if (!o.isMesh || o.material.transparent) return; const near = o.material === skinM || o.material === slv; if (inn.has(o.material) || near) o.renderOrder = cock ? (near ? -2 : -1) : 2; else if (out.has(o.material)) o.renderOrder = cock ? 2 : 0; }); }
       UC.uCock.value = cock ? 1 : 0; UC.uDash.value = cock ? 1 : .5; for (const [q, k, c] of glow) q.color.copy(c).multiplyScalar(k * .55); },
     lights(on, brake, rev) { const h = on ? 1 : 0; M.LampReflector.uniforms.uEm.value.set(1.5 * h, 1.35 * h, 1.1 * h); M.Bulb.uniforms.uEm.value.set(26 * h, 23 * h, 18 * h); lensM.uniforms.uOn.value = .55 * h; const r = .15 * h + 2.4 * brake; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
-    gauges(v, rpm, o) { nSpd.rotation.z = -(A0 + clamp(v / 180, 0, 1) * SW); nRpm.rotation.z = -(A0 + clamp(rpm / 8000, 0, 1) * SW);
+    gauges(v, rpm, o) { nSpd.rotation.z = -(A0 + clamp(v / 240, 0, 1) * SW); nRpm.rotation.z = -(A0 + clamp(rpm / 8000, 0, 1) * SW);
       [.8 - 1.5 * (1 - o.thr) * clamp(rpm / 3000, .3, 1), .12 + .25 * clamp(rpm / 3000, 0, 1), .62, .05].forEach((a, i) => { sg[i] += (a - sg[i]) * .08; small[i].rotation.z = -sg[i]; });
       [0, o.hi, o.hb > .2, 0, 0, 1, rpm < 500].forEach((on, i) => { lampQ[i].visible = !!on; });
       const d = new Date(), mm = d.getMinutes() + d.getSeconds() / 60; ch[0].rotation.z = -(d.getHours() % 12 + mm / 60) * Math.PI / 6; ch[1].rotation.z = -mm * Math.PI / 30; },
