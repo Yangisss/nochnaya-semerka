@@ -80,7 +80,7 @@ function carMat(name, inside = 0, o = {}) {
       ${inside && name === 'Cloth' ? `{ vec2 p=flatuv(); float k=fade(.0055),k2=fade(.0022),mid=abs(vO.z+.55)<.5?smoothstep(.140,.134,abs(abs(vO.x)-.36)):smoothstep(.60,.59,abs(vO.x)); float rib=.5+.5*sin(p.x*1142.),w=vn(p*vec2(620.,900.)); base*=mix(1.,mix(1.,.62+.76*rib,k),mid)*mix(1.,.75+.5*w,k2)*mix(.80,1.18,mid); base+=vec3(.05,.03,.026)*mid*k*step(.72,h2(floor(p*vec2(181.8,90.))))*step(.4,rib); }` : ''}
       ${inside && name === 'Carpet' ? '{ float k=fade(.003); base*=mix(1.,.45+1.1*vn(flatuv()*700.),k); }' : ''}
       ${inside && name === 'Head' ? '{ float k=fade(.006); vec2 q=fract(flatuv()*165.)-.5; base*=mix(1.,.74+.3*smoothstep(.12,.2,length(q)),k); }' : ''}
-      ${/^Lens/.test(name) ? 'float rb=.5+.5*sin(lp.y*330.); vec3 em=uEm*(.35+.9*rb*rb)*(.55+.45*sin(lp.x*46.+1.2));' : 'vec3 em=uEm;'}
+      ${/^Lens/.test(name) ? 'float rb=.5+.5*sin(lp.y*330.); vec3 em=uEm*(.35+.9*rb*rb)*(.55+.45*sin(lp.x*46.+1.2));' : 'vec3 em=uEm;'} ${art && art < 4 ? 'em+=ph.rgb*.10*(1.-ins);' : ''}
       ${inside || !/^(Paint|SideL|SideR|Plastic|Chrome|Gloss|Tire|Steel|Rim)$/.test(name) ? '' : `
       // зимняя грязь: брызги по низу и за колёсами, соль на корме
       if(ins<.5){ vec2 q=abs(vM.x)>.6?lp.zy:abs(vM.z)>.6?lp.xy+3.:lp.xz; float n1=texture2D(uNoise,q*vec2(.9,.55)).r,n2=texture2D(uSnow,mat2(.8,.6,-.6,.8)*q*1.3+.4).r,n3=smoothstep(.25,.75,texture2D(uSnow,mat2(.45,-.89,.89,.45)*q*3.7).r);
