@@ -64,6 +64,14 @@ class Sound {
       this.step++; this.next += q;
     }
   }
+  // чужая машина рядом: свой мотор и шины, тише с расстоянием. p = null убирает её
+  other(id, p, set) {
+    const O = this.oth || (this.oth = new Map()); let o = O.get(id); if (!p) { if (o) { O.delete(id); o.g.gain.setTargetAtTime(0, this.c.currentTime, .06); for (const s of o.src) s.stop(this.c.currentTime + .4); } return; }
+    if (!this.on) return; const c = this.c, t = c.currentTime;
+    if (!o) { const N = (n, to) => { n.connect(to); return n; }, g = N(c.createGain(), this.in), pan = c.createStereoPanner ? N(c.createStereoPanner(), g) : g, f = N(c.createBiquadFilter(), pan), e = N(c.createGain(), f), sl = N(c.createGain(), f), src = []; f.type = 'lowpass'; g.gain.value = e.gain.value = sl.gain.value = 0;
+      const loop = (b, to) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(to); s.start(0, Math.random() * b.duration); src.push(s); return s; }, i = Math.min(ENG.length - 1, ENG.length >> 1); o = { g, pan, f, e, sl, src, rpm: ENG[i].rpm, es: loop(this.eng[i].s.buffer, e) }; loop(this.B.slip || this.B.road, sl); O.set(id, o); }
+    const go = (a, v, k = .06) => a.setTargetAtTime(v, t, k), a = 1 / (1 + (p.d / 9) ** 1.6), V = set.vol; go(o.g.gain, a * smooth(90, 60, p.d) * (p.cock ? .6 : 1)); if (o.pan.pan) go(o.pan.pan, p.pan); go(o.f.frequency, 5200 / (1 + p.d / 22) * (p.cock ? .5 : 1)); go(o.e.gain, (.35 + .45 * clamp((p.rpm - 900) / 3500, 0, 1)) * V.eng / 100); o.es.playbackRate.setTargetAtTime(clamp(p.rpm / o.rpm, .3, 2.6), t, .06); go(o.sl.gain, clamp(p.slip, 0, 1) * .5 * V.snow / 100);
+  }
   update(p, set, dt) {
     if (!this.on) return; const t = this.c.currentTime, go = (a, v, k = .05) => a.setTargetAtTime(v, t, k), V = set.vol, ST = STATIONS[this.st], play = (!p.paused || p.prev) && ST && !!ST.f, D = play && !set.mute ? 1 - .45 * clamp(V.rad / 100, 0, 1) : 1, cock = p.cock, sn = V.snow / 100, C = clamp;
     go(this.master.gain, set.mute || p.paused ? 0 : V.all / 100 * 1.15, .06); go(this.radB.gain, set.mute || !play ? 0 : V.all / 100 * 1.15, .06); go(this.in.gain, .8 * D, .15); go(this.cab.frequency, cock ? (INSIDE ? 14000 : 2600) : 15000); go(this.boom.gain, cock && !INSIDE ? 5 : 0); go(this.body.gain, cock && !INSIDE ? 4 : 0); go(this.wet.gain, cock ? (INSIDE ? .05 : .22) : .03);

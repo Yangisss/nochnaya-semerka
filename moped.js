@@ -26,7 +26,7 @@ function buildMoped(data) {
     void main(){ int i=int(kind+.5); vC=uMC[i]; vK=kind; vO=position; vM=normal; vB=vec2(.12,ao); vT=vec2(0.); vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     MOTO_FS + /* glsl */`uniform float uOn,uTl; varying vec4 vC; varying float vK; bool is(int k){ return int(vK+.5)==k; }
     void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN)*(gl_FrontFacing?1.:-1.),base=vC.rgb; float rough=vC.a,me=${h.mats.map((m, i) => m[5] > 0 ? `is(${i})?${m[5].toFixed(2)}:` : '').join('')}0.;
-      if(is(${id('Paint_White')})) base*=.86; if(is(${id('Seat_Vinyl')})||is(${id('Plastic_Black')})){ float k=fade(.0032); if(k>0.) base*=mix(1.,.72+.5*leather(flatuv()*520.),k); }
+      if(is(${id('Paint_White')})) base*=.86*uTint; if(is(${id('Seat_Vinyl')})||is(${id('Plastic_Black')})){ float k=fade(.0032); if(k>0.) base*=mix(1.,.72+.5*leather(flatuv()*520.),k); }
       { float d=smoothstep(.62,.12,lp.y)*.5*(.55+.45*texture2D(uSnow,(abs(vM.x)>.6?vO.zy:vO.xz)*2.3).r); base=mix(base,vec3(.200,.182,.165),d*.55); rough=mix(rough,.85,d); } // зимняя грязь по низу
       vec3 c=shade(base,rough,me,n,V,lp,0.)*mix(.22,1.,vB.y); if(is(${id('Lens')})||is(${id('Reflector')})) c+=vec3(1.,.90,.72)*uOn*(is(${id('Lens')})?7.:2.6)*(.35+.65*max(dot(n,V),0.)); if(is(${id('Tail_Red')})) c+=vec3(1.,.02,.012)*uTl;
       gl_FragColor=vec4(c,1.); }`, mU, { side: THREE.DoubleSide });
