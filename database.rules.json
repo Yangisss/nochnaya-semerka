@@ -4,13 +4,16 @@
     ".write": false,
     "drift": {
       ".read": true,
-      ".indexOn": ["s"],
+      ".indexOn": ["s", "b", "p"],
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['n', 's', 't']) && (!data.exists() || newData.child('s').val() >= data.child('s').val())",
+        ".validate": "newData.hasChildren(['n', 's', 't'])",
         "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-        "s": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 5000000" },
+        "s": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000000 && (!data.exists() || newData.val() >= data.val())" },
         "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 90" },
+        "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50000000 && (!data.exists() || newData.val() >= data.val())" },
+        "p": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() || newData.val() >= data.val())" },
+        "k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() || newData.val() >= data.val())" },
         "t": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
