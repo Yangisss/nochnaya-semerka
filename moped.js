@@ -51,6 +51,7 @@ function buildMoped(data) {
   const LIMB = {}; for (const [k, a, b, c] of [['arm', 'upperarm', 'lowerarm', 'hand'], ['leg', 'thigh', 'calf', 'foot']]) for (const s of ['l', 'r']) { const A = `${a}_${s}`, M = `${b}_${s}`, C = `${c}_${s}`, u = dirR(A, M), w = dirR(M, C), n = v3().crossVectors(u, w).normalize(); LIMB[k + s] = { a: ix[A], b: ix[M], c: ix[C], l1: rest[ix[A]].distanceTo(rest[ix[M]]), l2: rest[ix[M]].distanceTo(rest[ix[C]]), ia: inv(u, n), ib: inv(w, n) }; }
   const FING = ['index', 'middle', 'ring', 'pinky', 'thumb'], HAND = {}; for (const [s, sx] of [['l', 1], ['r', -1]]) { const d = dirR(`hand_${s}`, `middle_01_${s}`), a = dirR(`index_01_${s}`, `pinky_01_${s}`).multiplyScalar(sx); HAND[s] = { iq: inv(d, a), len: rest[ix[`hand_${s}`]].distanceTo(rest[ix[`middle_01_${s}`]]), f: FING.map(f => [1, 2, 3].map(k => { const i = ix[`${f}_0${k}_${s}`], e = k < 3 ? rest[ix[`${f}_0${k + 1}_${s}`]] : tail[i]; return { i, d: e.clone().sub(rest[i]).normalize() }; })) }; }
   const GR = { l: [V(h.grip.L[0]).sub(PV[1]), V(h.grip.L[1])], r: [V(h.grip.R[0]).sub(PV[1]), V(h.grip.R[1])] };
+  const SEAT = { y: .838, ys: .848 }; // высота таза над сиденьем: в езде и в станте
   const t1 = v3(), t2 = v3(), t3 = v3(), t4 = v3(), e1 = new THREE.Euler(0, 0, 0, 'YXZ'), q2 = Qn(), q3 = Qn(), pv = v3(), hold = i => pos[i].copy(off[i]).applyQuaternion(rot[B[i][1]]).add(pos[B[i][1]]), turn = (n, p, y, r) => { rot[ix[n]].setFromEuler(e1.set(p, y, r)); if (B[ix[n]][1] >= 0) hold(ix[n]); };
   function limb(L, tgt, pole) { // две кости тянутся к точке, сгиб смотрит в сторону pole
     hold(L.a); const A = pos[L.a], d = t1.copy(tgt).sub(A), D = clamp(d.length(), .12, L.l1 + L.l2 - .003); d.normalize(); const c = (L.l1 * L.l1 + D * D - L.l2 * L.l2) / (2 * D), hh = Math.sqrt(Math.max(0, L.l1 * L.l1 - c * c)); t2.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
@@ -63,18 +64,18 @@ function buildMoped(data) {
     // наклон в поворот: сколько нужно, чтобы не упасть
     go('ayS', live ? clamp(c.ay, -9, 9) : 0, 9, dt); const tl = live && sp > 1 ? clamp(Math.atan(F.ayS / 9.81) * 1.08, -.62, .62) * smooth(1, 6, sp) * (1 - .45 * k) + Math.sin(F.t * 1.7) * .02 * k : 0; F.lv += ((tl - F.lean) * 90 - F.lv * 16) * dt; F.lean += F.lv * dt; const L = F.lean;
     go('foot', sp < 1.6 && th < .05 ? 1 : 0, sp < 1.6 ? 7 : 5, dt); go('dr', dr, 8, dt); if (dr > .3) F.sd = Math.sign(F.ayS) || F.sd; go('st', k, 7, dt); const wt = c.wt || 0; go('leg', k > .6 && wt > 1.5 ? 1 : 0, 4, dt); go('one', k > .6 && wt > 4.5 && Math.abs(c.steer) < .12 ? 1 : 0, 4, dt);
-    const lean = .20 + .012 * Math.min(sp, 22) + clamp(-c.ax * .012, -.05, .08), s = F.st, f = F.foot, tp = go('tp', lerp(lean, .10 + th * .62, s), 9, dt), breath = Math.sin(F.t * 1.9) * .008 * (1 - smooth(0, 6, sp)), bump = clamp(c.hz * .5, -.03, .03);
+    const lean = .20 + .012 * Math.min(sp, 22) + clamp(-c.ax * .012, -.05, .08), s = F.st, f = F.foot, tp = go('tp', lerp(lean, .10 + th * .62, s), 9, dt), breath = Math.sin(F.t * 1.9) * .008 * (1 - smooth(0, 6, sp)), bump = clamp(c.hz * .3, -.012, .006);
     ln.rotation.z = -L + f * .015; wl.position.set(0, MOTO.rr, -MOTO.base); wl.rotation.x = -th; t1.set(0, -MOTO.rr, MOTO.base).applyEuler(wl.rotation); wl.position.add(t1); // поворот вокруг задней оси
     const d = clamp(c.steer * .85, -.5, .5) * (1 - .5 * s); st.quaternion.setFromAxisAngle(AX, d); fw.rotation.x = (c.rf * WRAD / MOTO.rf) % 6.2832; rw.rotation.x = (c.rr * WRAD / MOTO.rr) % 6.2832;
     // кисти на ручках
     for (const [n, sx] of [['l', 1], ['r', -1]]) { const g = GR[n]; aa.copy(g[1]).applyQuaternion(st.quaternion).normalize(); dd.set(0, -.30 + .25 * s, 1).addScaledVector(aa, -aa.dot(dd)).normalize(); uu.crossVectors(dd, aa).normalize(); basis(qh[n], dd, aa).multiply(HAND[n].iq);
       w1[n].copy(g[0]).applyQuaternion(st.quaternion).add(PV[1]).addScaledVector(uu, .034).addScaledVector(dd, .030 - HAND[n].len);
       if (n === 'l' && F.one > .001) { const e = smooth(0, 1, F.one); w1.l.lerp(t2.set(.74, 1.50 + .05 * Math.sin(F.t * 3), -.18), e); dd.set(.9, .35, .1).normalize(); basis(q2, dd, t2.set(.2, 0, 1)).multiply(HAND.l.iq); qh.l.slerp(q2, e); } }
-    // таз: сидит, в станте приподнят и сдвинут назад; если руки не достают, тело подтягивается к рулю
-    const P = pos[0]; mix3(P, [0, .935 - .02 * f, -.30], [0, 1.02, -.47], s); P.x = L * .10 + F.dr * F.sd * .03; P.y += bump + breath * .3; const hd = clamp(c.beta * .5 + c.steer * .5, -.7, .7), tw = d * .18, ro = L * .30;
-    for (let it = 0; it < 3; it++) {
+    // таз: всегда на сиденье, в станте сдвинут назад; если руки не достают, водитель скользит по сиденью к рулю
+    const P = pos[0]; mix3(P, [0, SEAT.y, -.34], [0, SEAT.ys, -.44], s); P.x = L * .10 + F.dr * F.sd * .03; P.y += bump + breath * .3; const hd = clamp(c.beta * .5 + c.steer * .5, -.7, .7), tw = d * .18, ro = L * .30;
+    for (let it = 0; it < 4; it++) {
       turn('pelvis', tp * .35 - .10 * (1 - s), tw * .3, ro * .3); turn('spine_01', tp * .6, tw * .5, ro * .5); turn('spine_02', tp * .85 + breath, tw * .8, ro * .8); turn('spine_03', tp * 1.05 + breath, tw, ro); let ex = 0;
-      for (const n of ['l', 'r']) { const i = ix['clavicle_' + n], L_ = LIMB['arm' + n]; rot[i].copy(rot[ix.spine_03]); hold(i); hold(L_.a); if (n === 'l' && F.one > .3) continue; const q = pos[L_.a].distanceTo(w1[n]) - (L_.l1 + L_.l2) * .985; if (q > ex) { ex = q; t1.copy(w1[n]).sub(pos[L_.a]).normalize(); } } if (ex <= 0) break; P.addScaledVector(t1, ex * 1.1);
+      for (const n of ['l', 'r']) { const i = ix['clavicle_' + n], L_ = LIMB['arm' + n]; rot[i].copy(rot[ix.spine_03]); hold(i); hold(L_.a); if (n === 'l' && F.one > .3) continue; const q = pos[L_.a].distanceTo(w1[n]) - (L_.l1 + L_.l2) * .985; if (q > ex) { ex = q; t1.copy(w1[n]).sub(pos[L_.a]).normalize(); } } if (ex <= 0) break; P.z += ex * 1.1 / Math.max(t1.z, .35);
     }
     // голова смотрит на дорогу и держится ровно
     const hy = go('hy', look ? look[0] : hd, look ? 3 : 7, dt), hp = th * .86 + (look ? look[1] : .03) + breath, i3 = ix.spine_03, iN = ix.neck_01, iH = ix.head; rot[iH].setFromEuler(e1.set(hp, hy, L * .72)); rot[iN].copy(rot[i3]).slerp(rot[iH], .5); hold(iN); hold(iH);
@@ -96,7 +97,7 @@ function buildMoped(data) {
 
   const none = () => { }, u = v => ({ value: v });
   return {
-    moto: 1, car, body, fr: wl, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
+    moto: 1, car, body, fr: wl, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
     view(cock) { UC.uCock.value = 0; rm[1].visible = rm[2].visible = !cock; }, lights(on, brake) { mU.uOn.value = on ? 1 : 0; mU.uTl.value = .25 + 2.6 * brake; },
   };
 }
