@@ -27,7 +27,7 @@ const U = {
 const LIGHT = /* glsl */`
 uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];
 uniform vec3 uHP,uHF,uHL,uHU,uTP; uniform float uHI,uHB,uTI,uInline,uTime;
-const vec3 AMB=vec3(.010,.014,.024);
+const vec3 AMB=vec3(.017,.027,.052);
 vec3 lamps(vec3 p,vec3 n,float w){
   vec3 c=vec3(0.);
   for(int i=0;i<${NL};i++){
@@ -46,7 +46,7 @@ vec3 head(vec3 p,vec3 n,float w){
   float lo=exp(-h*h*2.6)*smoothstep(.035,-.03,e+.12*min(h,0.)*.3)*exp(-e*e*10.);
   float hi=exp(-(h*h*7.+e*e*20.))*1.5*uHB;
   float nd=clamp((dot(n,normalize(uHP-p))+w)/(1.+w),0.,1.);
-  float I=(lo+hi)*nd; if(I<.002) return vec3(0.); return vec3(1.,.80,.50)*I*hsh(p)*uHI*2.6/(1.+f*f/260.);
+  float I=(lo+hi)*nd; if(I<.002) return vec3(0.); return vec3(1.,.80,.50)*I*hsh(p)*uHI*3.7/(1.+f*f/260.);
 }
 // луч фар, видимый в снежной дымке
 vec3 beam(vec3 ro,vec3 rd,float d,float j){ float L=min(d,46.),s=0.; for(int i=0;i<14;i++){ float a=(float(i)+j)/14.,t=a*a*L,dt=2.*a/14.*L; vec3 p=ro+rd*t,v=p-uHP; float f=dot(v,uHF); if(f<.4) continue; float h=dot(v,uHL)/f,e=dot(v,uHU)/f,b=exp(-h*h*3.2)*smoothstep(.075,-.05,e)*exp(-e*e*9.)+uHB*exp(-(h*h*8.+e*e*22.)); if(b<.01) continue; s+=b*hsh(p)*dt*exp(-t*.02)/(1.+f*f/120.)*smoothstep(.4,3.,f); } return vec3(1.,.82,.56)*s*uHI*.042; }
@@ -60,7 +60,7 @@ vec3 scatter(vec3 ro,vec3 rd,float d){
   } return c*.0042;
 }
 vec3 fogged(vec3 col,vec3 ro,vec3 rd,float d){
-  return col*exp(-d*.0095)+vec3(.007,.010,.018)*(1.-exp(-d*.012))+scatter(ro,rd,d);
+  return col*exp(-d*.0072)+vec3(.0085,.0145,.030)*(1.-exp(-d*.0085))+scatter(ro,rd,d)*mix(.62,.40,smoothstep(.0,.35,rd.y));
 }
 uniform sampler2D uDepth; uniform vec3 uScr;
 float behind(vec4 fc){ if(uScr.z<.5) return 9.; float d=texture2D(uDepth,fc.xy/uScr.xy).r; return 270./(900.-899.7*d)-1./fc.w; } // сколько метров до мира за частицей
@@ -340,8 +340,13 @@ class World {
     this.mSky = mat(`varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
       /* glsl */`varying vec3 vP; uniform sampler2D uNoise; void main(){ vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,d.z)/6.2832;
         float ridge=.10+.05*texture2D(uNoise,vec2(a*3.,.3)).r+.05*texture2D(uNoise,vec2(a*24.,.6)).r;
-        vec3 sky=mix(vec3(.020,.028,.048),vec3(.006,.009,.018),clamp(d.y*2.,0.,1.))*(.8+.5*texture2D(uNoise,vec2(a*4.,d.y)).r);
-        vec3 c=mix(vec3(.002,.003,.005),sky,smoothstep(ridge-.02,ridge+.02,d.y));
+        float y=max(d.y,0.); vec3 sky=mix(vec3(.0135,.026,.056),vec3(.0022,.0050,.0165),pow(clamp(y*1.5,0.,1.),.6));
+        vec2 q=d.xz/(d.y+.22); float cl=texture2D(uNoise,q*.055+uTime*.0004).r*.6+texture2D(uNoise,q*.17-uTime*.0006).r*.4; cl=smoothstep(.44,.72,cl)*smoothstep(.02,.22,d.y);
+        vec3 M=normalize(vec3(-.42,.40,.81)); float m=dot(d,M); vec3 mo=vec3(.80,.88,1.); float mn=texture2D(uNoise,(d.xy-M.xy)*9.).r;
+        sky+=mo*(.050*pow(max(m,0.),40.)+.010*pow(max(m,0.),6.)); vec3 g=floor(d*210.); float st=fract(sin(dot(g,vec3(12.9,78.2,37.7)))*43758.5); sky+=(1.-cl)*vec3(.8,.9,1.)*smoothstep(.9978,1.,st)*.085*smoothstep(.12,.4,d.y)*(.7+.3*sin(uTime*3.+st*900.));
+        float au=texture2D(uNoise,vec2(a*3.+uTime*.0012,.7)).r,ar=texture2D(uNoise,vec2(a*22.+uTime*.003,.2)).r; sky+=vec3(.05,.42,.24)*.040*smoothstep(.45,.8,au)*(.5+.7*ar)*smoothstep(.16+.10*au,.27+.10*au,d.y)*exp(-max(d.y-.25-.1*au,0.)*7.)*(1.-cl*.7);
+        sky=mix(sky,vec3(.010,.0165,.032)+mo*.034*pow(max(m,0.),7.),cl*.75); sky+=mo*smoothstep(.99955,.99975,m)*(.35+.5*mn)*(1.-cl*.6);
+        vec3 c=mix(vec3(.0016,.0030,.0060),sky,smoothstep(ridge-.012,ridge+.012,d.y));
         gl_FragColor=vec4(finish(c*8.,vP),1.); }`, {}, { side: THREE.BackSide, depthWrite: false });
   }
   houseGeometry() {
@@ -384,7 +389,7 @@ class World {
     let tn = 0; for (const t of W.t) { if (++tn % 12 === 0) yield; const p = R.pos(t.s, t.u), V = seen(t); if (t.near) { const g = c.near[t.v].geometry; put(g, cnt[t.v]++, t, p, V); put(c.farN.geometry, nn++, t, p, V); } else put(c.far.geometry, nf++, t, p, V); }
     const fin = (g, n) => { g.instanceCount = n; for (const k of ['iP', 'iV', 'iR']) if (g.attributes[k]) g.attributes[k].needsUpdate = true; }; c.near.forEach((e, i) => fin(e.geometry, cnt[i])); fin(c.far.geometry, nf); fin(c.farN.geometry, nn);
     yield; // комья у бруствера и сухая трава
-    const L = c.lumps.geometry, Gg = c.grass.geometry; for (let i = 0; i < 170; i++) { const side = r() < .5 ? 1 : -1, big = r() ** 5, z = .018 + .04 * r() + .075 * big, u = side * (ROAD + .15 + (r() + r()) * .85 + big * .5), s = s0 + r() * CH, p = R.pos(s, u); L.attributes.iP.setXYZW(i, p.x - o.x, p.y - Road.prof(u, s) + World.relief(u, s) - o.y - z * .22, p.z - o.z, z); L.attributes.iR.setXYZW(i, r() * 6.28, .8 + r() * .8, .55 + r() * .35, 0); } fin(L, 170);
+    const L = c.lumps.geometry, Gg = c.grass.geometry; for (let i = 0; i < 170; i++) { const side = r() < .5 ? 1 : -1, big = r() ** 5, z = .014 + .030 * r() + .022 * big, u = side * (ROAD + .15 + (r() + r()) * .85 + big * .5), s = s0 + r() * CH, p = R.pos(s, u); L.attributes.iP.setXYZW(i, p.x - o.x, p.y - Road.prof(u, s) + World.relief(u, s) - o.y - z * .22, p.z - o.z, z); L.attributes.iR.setXYZW(i, r() * 6.28, .8 + r() * .8, .55 + r() * .35, 0); } fin(L, 170);
     for (let i = 0; i < 46; i++) { const cl = r(), u = (r() < .5 ? 1 : -1) * (ROAD + 1.9 + cl * cl * 5), s = s0 + r() * CH, p = R.pos(s, u); Gg.attributes.iP.setXYZW(i, p.x - o.x, p.y - Road.prof(u, s) + World.relief(u, s) - o.y - .06, p.z - o.z, .55 + r() * .75); Gg.attributes.iR.setXYZW(i, r() * 6.28, .7 + r() * .6, 0, 0); } fin(Gg, 46);
     for (let i = 0; i < 8; i++) {
       const p = R.pos(s0 + (i >> 1) * 16 + 4, (i % 2 ? 1 : -1) * (ROAD + 1.1)); q.setFromAxisAngle(up, p.h);

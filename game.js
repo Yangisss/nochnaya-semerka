@@ -1,7 +1,7 @@
 // Езда, камеры, рендер, интерфейс.
 'use strict';
 const $ = id => document.getElementById(id), KEY = 'semerka-8';
-const DEF = { gfx: 'auto', scale: 100, mb: 0, mirrors: 1, snow: 1, hud: 1, nav: 1, fps: 0, manual: 0, assist: 85, steer: 100, look: 100, mute: 0, st: 3, best: 0, bestDrift: 0,
+const DEF = { gfx: 'auto', scale: 100, mb: 0, mirrors: 1, snow: 1, hud: 1, nav: 1, fps: 0, manual: 0, assist: 85, align: 1, steer: 100, look: 100, mute: 0, st: 3, best: 0, bestDrift: 0, bestAng: 0, name: '', pid: '', sent: 0,
   vol: { all: 85, eng: 100, snow: 100, wind: 80, rad: 45 }, seat: { fov: 66, x: 0, y: 0, z: 0, tilt: 0 } };
 const S = JSON.parse(JSON.stringify(DEF)); try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in o) if (k in DEF) S[k] = typeof DEF[k] === 'object' ? { ...DEF[k], ...o[k] } : o[k]; } catch (e) { }
 try { const o = JSON.parse(localStorage.getItem('semerka-7') || 'null'); if (o && !localStorage.getItem(KEY)) for (const k of ['best', 'bestDrift', 'manual', 'seat', 'steer', 'look']) if (k in o) S[k] = o[k]; } catch (e) { }
@@ -9,8 +9,8 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 
 // ---------- Физика: заднеприводная машина на снегу ----------
 // Мотор, сцепление и задние колёса — отдельные вращающиеся массы; кузов стоит на четырёх пружинах.
-const GEARS = [3.67, 2.10, 1.36, 1.0, .82], FINAL = 4.1, MASS = 1030, IZ = 1400, LA = 1.16, LB = 1.264, WRAD = .29, IE = .15, MW = 27, RPS = 9.5493;
-const TQ = [[0, 60], [800, 96], [1500, 130], [2500, 153], [3500, 163], [4500, 159], [5500, 141], [6300, 116], [7000, 60]], torque = n => { let i = 1; while (i < TQ.length - 1 && n > TQ[i][0]) i++; const [a, b] = TQ[i - 1], [c, d] = TQ[i]; return lerp(b, d, clamp((n - a) / (c - a), 0, 1)); };
+const GEARS = [3.67, 2.10, 1.36, 1.0, .82], FINAL = 3.9, MASS = 1135, IZ = 1560, LA = 1.16, LB = 1.264, WRAD = .29, IE = .15, MW = 27, RPS = 9.5493;
+const TQ = [[0, 40], [800, 72], [1500, 95], [2200, 107], [3400, 116], [4500, 110], [5400, 98], [6000, 82], [6600, 55], [7000, 20]], torque = n => { let i = 1; while (i < TQ.length - 1 && n > TQ[i][0]) i++; const [a, b] = TQ[i - 1], [c, d] = TQ[i]; return lerp(b, d, clamp((n - a) / (c - a), 0, 1)); };
 const grip = s => Math.sin(1.5 * Math.atan(7.2 * s)), n1 = x => { const i = Math.floor(x), f = x - i, h = k => { const q = Math.sin(k * 127.1) * 43758.5453; return q - Math.floor(q); }; return lerp(h(i), h(i + 1), f * f * (3 - 2 * f)) * 2 - 1; };
 class Car {
   constructor() { this.fire = true; this.ign = 0; this.reset({ x: 0, z: 0, h: 0 }, 0); }
@@ -21,22 +21,25 @@ class Car {
     const beta = sp > 2.5 && vf > 0 ? Math.atan2(vl, vf) : 0; this.beta = beta;
     // руль: водитель задаёт увод передних колёс, а сами колёса тянет туда, куда едет машина — отсюда живой самовозврат в заносе
     const vlf = vl + LA * this.w, al = vf > 1.5 ? clamp(Math.atan2(vlf, vf), -.62, .62) * smooth(2, 7, sp) : 0, tgt = clamp(I.steer * lerp(.58, .150, smooth(2, 17, sp)) * (1 + .7 * this.di) + al * (.26 + .72 * as), -.64, .64), wn = 17 * (.4 + .6 * S.steer / 100);
-    this.sv += ((tgt - this.steer) * wn * wn - this.sv * wn * 1.7) * dt; this.sv = clamp(this.sv, -5.2 * S.steer / 100, 5.2 * S.steer / 100); this.steer = clamp(this.steer + this.sv * dt, -.64, .64);
+    // подруливание: руль против заноса выравнивает машину, отпущенный руль сам ведёт её вдоль дороги
+    const cat = S.align && I.hb < .2 ? clamp(I.steer * Math.sign(al), 0, 1) * smooth(.05, .16, Math.abs(beta)) : 0, free = S.align && I.hb < .2 && this.gear > 0 ? (1 - smooth(.02, .30, Math.abs(I.steer))) * (1 - this.di) * smooth(3, 8, sp) : 0; let ln = 0;
+    if (free > 0) { const e = road.at(this.s + 4 + sp * .45).h - this.h; ln = clamp(Math.atan2(Math.sin(e), Math.cos(e)) * .55 - this.w * .05, -.075, .075) * free; if (Math.cos(e) < .5) ln = 0; }
+    this.sv += ((clamp(tgt + ln, -.64, .64) - this.steer) * wn * wn - this.sv * wn * 1.7) * dt; this.sv = clamp(this.sv, -5.2 * S.steer / 100, 5.2 * S.steer / 100); this.steer = clamp(this.steer + this.sv * dt, -.64, .64);
     // коробка
     let thr = I.thr, brk = I.brk; if (this.gear === 0) [thr, brk] = [I.brk, I.thr];
     if (this.ign > 0) { this.ign -= dt; thr = 0; if (this.ign <= 0) { this.fire = true; this.we = 175; } }
     if (!S.manual) { if (sp < .6 && I.brk > .3 && this.gear > 0 && !I.thr) { this.gear = 0; this.lock = false; } else if (this.gear === 0 && I.thr > .3 && vf > -.8) { this.gear = 1; this.lock = false; } }
     const hb = this.hb = I.hb, dir = this.gear ? 1 : -1; let Gt = (this.gear ? GEARS[this.gear - 1] : 3.53) * FINAL / WRAD; this.tg += dt;
     if (!S.manual && this.gear > 0 && this.shift <= 0 && hb < .2 && this.fire) { const gr = Math.abs(vf) * Gt * RPS, up = this.gear < 5 ? GEARS[this.gear] / GEARS[this.gear - 1] : 1, dn = this.gear > 1 ? GEARS[this.gear - 2] / GEARS[this.gear - 1] : 1, sl = Math.abs(beta) > .16;
-      if (this.gear < 5 && this.tg > .45 && this.rpm > (sl ? 6250 : lerp(2700, 5750, thr)) && gr * up > 1500 + 900 * thr && (thr > .05 || gr > 4300)) this.change(1);
+      if (this.gear < 5 && this.tg > .45 && this.rpm > (sl ? 6250 : lerp(2600, 5650, thr)) && gr * up > 1500 + 900 * thr && (thr > .05 || gr > 4300)) this.change(1);
       else if (this.gear > 1 && this.tg > .5 && gr < lerp(1450, 2700, thr) && gr * dn < 5000) this.change(-1); }
-    if (this.shift > 0) this.shift = Math.max(0, this.shift - dt / .30); const open_ = this.shift > .32; if (open_) thr = this.down ? .35 : 0;
-    const ab = Math.abs(beta); if (hb > .3 && sp > 5) this.di = 1; else this.di = Math.max(0, this.di - dt * (ab > .16 && thr > .3 ? .16 : .9)); // намеренный занос: начат ручником и держится газом
+    if (this.shift > 0) this.shift = Math.max(0, this.shift - dt / .40); const open_ = this.shift > .32; if (open_) thr = this.down ? .35 : 0;
+    const ab = Math.abs(beta); if (cat > 0) this.di = Math.max(0, this.di - dt * 2.2 * cat); if (hb > .3 && sp > 5) this.di = 1; else this.di = Math.max(0, this.di - dt * (ab > .16 && thr > .3 ? .16 : .9)); // намеренный занос: начат ручником и держится газом
     const tc = (1 - .80 * as * smooth(1.6, 5.5 + 5 * this.di, this.spin)) * (1 - .85 * as * (1 - this.di) * smooth(.10, .26, ab)); // помощник не даёт впустую шлифовать снег
     this.ta += (thr * tc - this.ta) * Math.min(1, dt * 16); 
     if (this.rpm > 6450) this.cut = true; else if (this.rpm < 6250) this.cut = false;
     // вес на осях и сцепление с дорогой
-    const tr = clamp(this.ax, -7, 7) * MASS * .5 / L, rough = 1 - .25 * this.bank, Nf = MASS * 9.81 * LB / L - tr, Nr = MASS * 9.81 * LA / L + tr, cap = .70 * rough * Nr * (1 + .5 * clamp(this.wj || 0, -.3, .3)), capF = .75 * rough * Nf;
+    const tr = clamp(this.ax, -7, 7) * MASS * .5 / L, rough = 1 - .25 * this.bank, Nf = MASS * 9.81 * LB / L - tr, Nr = MASS * 9.81 * LA / L + tr, cap = .585 * rough * Nr * (1 + .5 * clamp(this.wj || 0, -.3, .3)), capF = .66 * rough * Nf;
     // мотор — сцепление — задние колёса: четыре малых шага
     const vr = vl - LB * this.w, hd = dt / 4, eng = this.shift > 0 ? smooth(.32, .02, this.shift) : 1; let Fr = 0, Fyr = 0, te = 0;
     for (let k = 0; k < 4; k++) {
@@ -55,6 +58,7 @@ class Car {
     const ax = Fx / MASS, ay = Fy / MASS; this.ax += (ax - this.ax) * Math.min(1, dt * 20); this.ay += (ay - this.ay) * Math.min(1, dt * 20);
     this.vx += (sh * ax + ch * ay) * dt; this.vz += (ch * ax - sh * ay) * dt; this.w += (LA * (Fyf * cs + Bf * sn) - LB * Fyr) / IZ * dt; this.w *= Math.exp(-dt * (.25 + 1.15 * as));
     const bl = lerp(.09, .72, this.di); if (Math.abs(beta) > bl) this.w += (beta - Math.sign(beta) * bl) * dt * lerp(13, 10, this.di) * as; // не даём развернуться
+    if (cat > 0) { this.w += beta * cat * dt * 9; this.w *= Math.exp(-dt * 2.6 * cat); }
     if (sp < .35 && thr < .05) { const k = Math.exp(-dt * 7); this.vx *= k; this.vz *= k; this.w *= k; }
     this.x += this.vx * dt; this.z += this.vz * dt; this.h += this.w * dt;
     // бруствер
@@ -74,17 +78,22 @@ class Car {
 }
 
 // ---------- Рендер ----------
-const G = { mode: 'load', cam: 0, t: 0, pts: 0, combo: 1, dr: 0, drT: 0, still: 0, msg: 0, look: 0, lookT: 0, lookY: 0, hi: 0, wip: 1, wipT: 0, scaleA: 1 };
+const G = { mode: 'load', cam: 0, t: 0, pts: 0, combo: 1, dr: 0, drT: 0, still: 0, msg: 0, look: 0, lookT: 0, lookY: 0, hi: 0, wip: 1, wipT: 0, scaleA: 1, n_: 0 };
 const R = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance', stencil: false }); R.autoClear = false; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
 const HF = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 const mir = { mid: rt(576, 132, { depthBuffer: true }), left: rt(288, 152, { depthBuffer: true }), right: rt(192, 102, { depthBuffer: true }) };
 const FSQ = 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', qg = new THREE.PlaneGeometry(2, 2), qc = new THREE.OrthographicCamera(), qs = new THREE.Scene(), qm = new THREE.Mesh(qg); qm.frustumCulled = false; qs.add(qm);
 const pass = (m, t, clear) => { qm.material = m; R.setRenderTarget(t); if (clear) R.clear(); R.render(qs, qc); }, fm = (fs, u, o = {}) => new THREE.ShaderMaterial({ vertexShader: FSQ, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, ...o });
-const mFog = mat(FSQ, /* glsl */`varying vec2 v; uniform sampler2D tC; uniform mat4 uIVP,uPVP; uniform vec3 uCam; uniform float uMB;
+const mFog = mat(FSQ, /* glsl */`varying vec2 v; uniform sampler2D tC; uniform mat4 uIVP,uPVP; uniform vec3 uCam; uniform float uMB,uAOk; uniform sampler2D tAO; uniform vec2 uAr;
+  float ao(float z){ float s=0.,w=0.; for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){ vec2 q=texture2D(tAO,v+vec2(x,y)*uAr*1.35).rg; float k=exp(-abs(q.g-z)/(.12+z*.03)); s+=q.r*k; w+=k; } return w>.01?s/w:1.; }
   void main(){ float z=texture2D(uDepth,v).r; vec4 h=uIVP*vec4(vec3(v,z)*2.-1.,1.); vec3 w=h.xyz/h.w; vec4 q=uPVP*vec4(w,1.); vec2 vel=(v-(q.xy/q.w*.5+.5))*uMB; float l=length(vel); vel*=min(1.,.035/max(l,1e-5)); l=min(l,.035);
     vec3 c=vec3(0.); float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
     if(l<.0008) c=min(texture2D(tC,v).rgb,30.); else { for(int i=0;i<9;i++) c+=min(texture2D(tC,v-vel*((float(i)+j)/9.-.5)).rgb,30.); c/=9.; }
-    vec3 rd=w-uCam; float d=length(rd); gl_FragColor=vec4(fogged(c,uCam,rd/d,min(d,420.))+(uHSo>.5?beam(uCam,rd/d,d,j):vec3(0.)),1.); }`, { tC: { value: null }, uIVP: { value: new THREE.Matrix4() }, uPVP: { value: new THREE.Matrix4() }, uCam: { value: v3() }, uMB: { value: 0 } }, { depthTest: false, depthWrite: false });
+    vec3 rd=w-uCam; float d=length(rd); if(uAOk>.5&&d<75.){ float o=ao(2.*.3*900./(900.3-(2.*z-1.)*899.7)); c*=mix(1.,o*o*.35+o*.65,.9*smoothstep(75.,45.,d)); } gl_FragColor=vec4(fogged(c,uCam,rd/d,min(d,420.))+(uHSo>.5?beam(uCam,rd/d,d,j):vec3(0.)),1.); }`, { tC: { value: null }, uIVP: { value: new THREE.Matrix4() }, uPVP: { value: new THREE.Matrix4() }, uCam: { value: v3() }, uMB: { value: 0 }, uAOk: { value: 0 }, tAO: { value: null }, uAr: { value: new THREE.Vector2() } }, { depthTest: false, depthWrite: false });
+const mAO = fm(/* glsl */`varying vec2 v; uniform sampler2D d; uniform mat4 ip,pr; uniform vec2 r;
+  vec3 P(vec2 u){ vec4 q=ip*vec4(vec3(u,textureLod(d,u,0.).r)*2.-1.,1.); return q.xyz/q.w; }
+  void main(){ vec3 p=P(v); float z=-p.z; if(z>75.){ gl_FragColor=vec4(1.,z,0.,1.); return; } vec2 e=1./r; vec3 a=P(v+vec2(e.x,0.))-p,a2=p-P(v-vec2(e.x,0.)),b=P(v+vec2(0.,e.y))-p,b2=p-P(v-vec2(0.,e.y)); vec3 n=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));
+    float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),R=mix(.55,1.6,smoothstep(3.,30.,z)),s=0.; vec2 sc=vec2(pr[0][0],pr[1][1])*.5*R/z; sc=min(sc,vec2(.14)); for(int i=0;i<12;i++){ float k=(float(i)+.5+j*.8)/12.,g=float(i)*2.4+j*6.28; vec3 q=P(v+vec2(cos(g),sin(g))*k*sc)-p; float l=dot(q,q); s+=max(dot(q,n)/sqrt(l+1e-4)-.12,0.)*smoothstep(R*R*2.2,R*R*.3,l); } gl_FragColor=vec4(clamp(1.-s/12.*2.5,0.,1.),z,0.,1.); }`, { d: { value: null }, ip: { value: new THREE.Matrix4() }, pr: { value: new THREE.Matrix4() }, r: { value: new THREE.Vector2() } });
 const mDown = fm(`varying vec2 v; uniform sampler2D t; uniform vec2 p; uniform float k; void main(){ vec3 c=vec3(0.); for(int x=0;x<2;x++) for(int y=0;y<2;y++) c+=min(texture2D(t,v+(vec2(x,y)-.5)*2.*p).rgb,20.); c*=.25; if(k>.5){ float m=max(c.r,max(c.g,c.b)); c*=smoothstep(.35,2.2,m); } gl_FragColor=vec4(c,1.); }`, { t: { value: null }, p: { value: new THREE.Vector2() }, k: { value: 0 } });
 const mUp = fm(`varying vec2 v; uniform sampler2D t; uniform vec2 p; void main(){ vec3 c=texture2D(t,v).rgb*4.; for(int i=0;i<4;i++){ vec2 o=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):vec2(0.,-1.); c+=texture2D(t,v+o*p).rgb*2.; vec2 d=i==0?vec2(1.,1.):i==1?vec2(-1.,1.):i==2?vec2(1.,-1.):vec2(-1.,-1.); c+=texture2D(t,v+d*p).rgb; } gl_FragColor=vec4(c/16.,1.); }`, { t: { value: null }, p: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
 const mOut = fm(/* glsl */`varying vec2 v; uniform sampler2D t,b; uniform float uT,uE,uV,uS; uniform vec2 r;
@@ -93,27 +102,33 @@ const mOut = fm(/* glsl */`varying vec2 v; uniform sampler2D t,b; uniform float 
   void main(){ vec2 q=v-.5; float d=dot(q,q); vec3 g=texture2D(b,v).rgb*.13; float e=uE*(1.-d*.85*uV); vec2 o=1./r; vec3 c=px(v,g,e),n1=px(v+vec2(o.x,0.),g,e),n2=px(v-vec2(o.x,0.),g,e),n3=px(v+vec2(0.,o.y),g,e),n4=px(v-vec2(0.,o.y),g,e);
     // резкость по местному контрасту: мелочи чётче, без ореолов
     vec3 lo=min(c,min(min(n1,n2),min(n3,n4))),hi=max(c,max(max(n1,n2),max(n3,n4))),a=sqrt(clamp(min(lo,1.-hi)/max(hi,1e-3),0.,1.)); vec3 w=-a*uS; c=clamp((c+(n1+n2+n3+n4)*w)/(1.+4.*w),lo*.85,min(hi*1.12,1.));
-    c=mix(c,c*c*(3.-2.*c),.16); c=pow(c,vec3(1./2.2)); float n=fract(sin(dot(gl_FragCoord.xy+uT*61.,vec2(12.9898,78.233)))*43758.5453); gl_FragColor=vec4(c+(n-.5)*.010,1.); }`, { t: { value: null }, b: { value: null }, uT: { value: 0 }, uE: { value: 1.32 }, uS: { value: .155 }, uV: { value: 1 }, r: { value: new THREE.Vector2() } });
-let A, B, bl = [], W = 1, H = 1; const cam = new THREE.PerspectiveCamera(66, 1, .04, 60), camW = new THREE.PerspectiveCamera(66, 1, .3, 900), camM = new THREE.PerspectiveCamera(14, 4.4, .3, 500), main = new THREE.Scene(), pv = new THREE.Matrix4(), vp = new THREE.Matrix4();
+    c=pow(c,vec3(1./2.2)); float Y=dot(c,vec3(.25,.65,.10)); c=mix(vec3(Y),c,1.22); c+=vec3(-.012,.000,.022)*(1.-smoothstep(0.,.45,Y))+vec3(.016,.004,-.014)*smoothstep(.45,1.,Y); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.34); float n=fract(sin(dot(gl_FragCoord.xy+uT*61.,vec2(12.9898,78.233)))*43758.5453); gl_FragColor=vec4(c+(n-.5)*.010,1.); }`, { t: { value: null }, b: { value: null }, uT: { value: 0 }, uE: { value: 1.20 }, uS: { value: .155 }, uV: { value: 1 }, r: { value: new THREE.Vector2() } });
+let aoT, A, B, bl = [], W = 1, H = 1; const cam = new THREE.PerspectiveCamera(66, 1, .04, 60), camW = new THREE.PerspectiveCamera(66, 1, .3, 900), camM = new THREE.PerspectiveCamera(14, 4.4, .3, 500), main = new THREE.Scene(), pv = new THREE.Matrix4(), vp = new THREE.Matrix4();
 const bg = new THREE.Mesh(qg, mFog); bg.frustumCulled = false; bg.renderOrder = -10; main.add(bg);
-const Q = () => ({ auto: [G.scaleA, 4], smooth: [.65, 2], balance: [1, 4], beauty: [1.5, 4], manual: [S.scale / 100, 4] })[S.gfx];
+const Q = () => ({ auto: [G.scaleA, 4], smooth: [.65, 2], balance: [1, 4], beauty: [1.75, 4], manual: [S.scale / 100, 4] })[S.gfx];
 function resize() {
   const [k, aa] = Q(), dpr = Math.min(devicePixelRatio || 1, 2), w = Math.max(320, innerWidth * dpr), h = Math.max(200, innerHeight * dpr), f = Math.min(k, Math.sqrt(3456 * 1944 / (w * h))); if (world) world.lod = S.gfx === 'smooth' ? 0 : S.gfx === 'balance' || S.gfx === 'auto' && G.scaleA < .9 ? (G.scaleA < .7 ? 0 : 1) : 2; const nw = Math.round(w * f), nh = Math.round(h * f); if (nw === W && nh === H && A && A.samples === aa) return; W = nw; H = nh;
-  R.setPixelRatio(1); R.setSize(W, H, false); for (const t of [A, B, ...bl]) if (t) { if (t.depthTexture) t.depthTexture.dispose(); t.dispose(); }
+  R.setPixelRatio(1); R.setSize(W, H, false); for (const t of [A, B, aoT, ...bl]) if (t) { if (t.depthTexture) t.depthTexture.dispose(); t.dispose(); }
   A = rt(W, H, { depthBuffer: true, samples: aa, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) }); B = rt(W, H, { depthBuffer: true, samples: aa }); bl = []; for (let i = 0, a = W, b = H; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); bl.push(rt(a, b)); }
+  aoT = rt(W >> 1, H >> 1); mAO.uniforms.d.value = A.depthTexture; mAO.uniforms.r.value.set(W >> 1, H >> 1); mFog.uniforms.uAr.value.set(2 / W, 2 / H); mFog.uniforms.tAO.value = aoT.texture;
   U.uDepth.value = A.depthTexture; mFog.uniforms.tC.value = A.texture; U.uScr.value.set(W, H, 1); for (const c of [cam, camW]) c.aspect = innerWidth / innerHeight; world && (world.mSnow.uniforms.uRes.value.set(W / 2, H / 2), world.puffs.m.uniforms.uPx.value = H * .9); G.cut = 1;
 }
 let world, car, view, snd = new Sound(), mirN = 0; const tmp = v3(), tmp2 = v3(), q1 = new THREE.Quaternion();
+const cubeT = new THREE.WebGLCubeRenderTarget(192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), cubeC = new THREE.CubeCamera(1.2, 460, cubeT); let cubeN = 0; UC.uEnv.value = cubeT.texture;
+function reflect_(cock) {
+  const all = cubeN < 6; if (world.lod === 0 && !all) return; if (cock && G.n_++ % 3) return; U.uInline.value = 1; U.uScr.value.z = 0; const hs = U.uHSo.value; U.uHSo.value = 0; if (!cubeN) { cubeC.coordinateSystem = R.coordinateSystem; cubeC.updateCoordinateSystem(); } cubeC.position.set(car.x, view.car.position.y + 1.0, car.z); cubeC.updateMatrixWorld(true); world.sky.position.copy(cubeC.position); UC.uEnvO.value = 0;
+  for (let i = 0; i < (all ? 6 : 1); i++) { R.setRenderTarget(cubeT, cubeN % 6); R.clear(); R.render(world.scene, cubeC.children[cubeN % 6]); cubeN++; } UC.uEnvO.value = 1; U.uHSo.value = hs; U.uInline.value = 0; U.uScr.value.z = 1; }
 function render(dt) {
   const cock = G.cam === 0 && G.mode !== 'menu' && G.mode !== 'load'; car3(cock);
   world.headShadow(); // зеркала через кадр
   if (cock && S.mirrors) { const which = mirN++ % 4; U.uInline.value = 1; U.uScr.value.z = 0; const back = Math.cos(car.h - world.road.at(car.s).h) < 0;
     const one = (t, x, y, z, yaw, fov) => { camM.fov = fov; camM.aspect = t.width / t.height; camM.updateProjectionMatrix(); camM.position.set(x, y, z).applyMatrix4(view.body.matrixWorld); tmp.set(x + Math.sin(yaw), y - .035, z - Math.cos(yaw)).applyMatrix4(view.body.matrixWorld); camM.lookAt(tmp); camM.updateMatrixWorld(); world.sky.position.copy(camM.position); R.setRenderTarget(t); R.clear(); world.cull(back); R.render(world.scene, camM); R.render(world.fx, camM); };
     if (!(which & 1)) one(mir.mid, 0, 1.2, -1.2, 0, 15); else if (which === 1) one(mir.left, .95, .98, .3, .16, 24); else one(mir.right, -.95, .98, .3, -.16, 24); U.uInline.value = 0; U.uScr.value.z = 1; world.cullNone(); }
+  reflect_(cock);
   camW.fov = cam.fov; camW.updateProjectionMatrix(); cam.updateProjectionMatrix(); camW.position.copy(cam.position); camW.quaternion.copy(cam.quaternion); camW.updateMatrixWorld(); cam.updateMatrixWorld();
   vp.multiplyMatrices(camW.projectionMatrix, camW.matrixWorldInverse); const u = mFog.uniforms; u.uIVP.value.copy(vp).invert(); u.uPVP.value.copy(G.cut ? vp : pv); u.uCam.value.copy(cam.position); u.uMB.value = S.mb ? clamp(.005 / Math.max(dt, .004), .1, .6) : 0; pv.copy(vp); G.cut = 0;
   if (cock) world.cull(Math.cos(car.h - world.road.at(car.s).h) > 0);
-  world.sky.position.copy(cam.position); R.setRenderTarget(A); R.clear(); R.render(world.scene, camW); world.cullNone(); R.setRenderTarget(B); R.clear(); R.render(main, cam);
+  world.sky.position.copy(cam.position); R.setRenderTarget(A); R.clear(); R.render(world.scene, camW); world.cullNone(); const hq = world.lod !== 0; mFog.uniforms.uAOk.value = hq ? 1 : 0; if (hq) { mAO.uniforms.pr.value.copy(camW.projectionMatrix); mAO.uniforms.ip.value.copy(camW.projectionMatrix).invert(); pass(mAO, aoT); } R.setRenderTarget(B); R.clear(); R.render(main, cam);
   let src = B; bl.forEach((t, i) => { mDown.uniforms.t.value = src.texture; mDown.uniforms.p.value.set(.5 / src.width, .5 / src.height); mDown.uniforms.k.value = i ? 0 : 1; pass(mDown, t); src = t; });
   for (let i = bl.length - 1; i > 0; i--) { mUp.uniforms.t.value = bl[i].texture; mUp.uniforms.p.value.set(1 / bl[i].width, 1 / bl[i].height); pass(mUp, bl[i - 1]); }
   mOut.uniforms.t.value = B.texture; mOut.uniforms.r.value.set(W, H); mOut.uniforms.b.value = bl[0].texture; mOut.uniforms.uT.value = G.t % 10; pass(mOut, null);
@@ -122,7 +137,7 @@ function car3(cock) { // положение машины и свет от неё
   const p = world.road.pos(car.s, car.u), e = world.road.y(car.s + 1.2) - world.road.y(Math.max(0, car.s - 1.2)), al = Math.cos(car.h - p.h), c = view.car; c.position.set(car.x, p.y + .012, car.z); c.rotation.set(-e / 2.4 * al, car.h, 0, 'YXZ');
   view.body.rotation.set(G.pitch || 0, 0, G.roll || 0); view.body.position.y = G.heave || 0; c.updateMatrixWorld(true); U.uCarInv.value.copy(view.body.matrixWorld).invert();
   const m = view.body.matrixWorld, d = (t, x, y, z) => t.value.set(x, y, z).transformDirection(m); U.uHP.value.set(0, .64, 1.95).applyMatrix4(m); d(U.uHF, 0, -.035, 1); d(U.uHL, 1, 0, 0); d(U.uHU, 0, 1, .035); U.uTP.value.set(0, .65, -2.3).applyMatrix4(m); U.uHI.value = 1; U.uHB.value += ((G.hi ? 1 : 0) - U.uHB.value) * .2; U.uTI.value = .10 + .9 * (car.brk > .1 ? 1 : 0);
-  UC.uAmb.value.set(0, 0, 0); for (let i = 0; i < NL; i++) { const L = U.uLP.value[i], k = L.w / ((L.x - car.x) ** 2 + (L.y - p.y) ** 2 + (L.z - car.z) ** 2 + 60) * .75; UC.uAmb.value.addScaledVector(U.uLC.value[i], k); }
+  UC.uCarC.value.copy(c.position); UC.uAmb.value.set(0, 0, 0); for (let i = 0; i < NL; i++) { const L = U.uLP.value[i], k = L.w / ((L.x - car.x) ** 2 + (L.y - p.y) ** 2 + (L.z - car.z) ** 2 + 60) * .75; UC.uAmb.value.addScaledVector(U.uLC.value[i], k); }
   view.view(cock); view.lights(1, car.brk > .1 ? 1 : 0, car.gear === 0 ? 1 : 0); view.wheels(car.steer, car.rf, car.rr); for (const w of view.mirs) w.material.uniforms.off.value = S.mirrors ? 0 : 1; view.nav.visible = !!S.nav; view.wsM.uniforms.uL.value.copy(UC.uAmb.value).multiplyScalar(.75).addScalar(.006);
 }
 
@@ -140,11 +155,11 @@ function input(dt) {
   const ps = navigator.getGamepads ? navigator.getGamepads() : []; for (const p of ps) if (p && p.connected && p.axes.length > 1) { padOn = true; const a = p.axes[0], b = i => p.buttons[i] ? p.buttons[i].value : 0; if (Math.abs(a) > .08) { st = -Math.sign(a) * ((Math.abs(a) - .08) / .92) ** 1.4; direct = true; } th = Math.max(th, b(7)); br = Math.max(br, b(6)); hb = Math.max(hb, b(0)); for (const [i, c] of [[3, 'KeyC'], [2, 'KeyF'], [5, 'KeyE'], [4, 'KeyQ'], [15, 'KeyN'], [14, 'KeyB'], [8, 'KeyR']]) { const v = b(i) > .5; if (v && !padB[i] && G.mode === 'drive') ACT[c](); padB[i] = v; } const o = b(9) > .5; if (o && !padB[9]) { padB[9] = o; G.mode === 'drive' ? pause() : back(); } padB[9] = o; break; }
   const sr = direct ? 12 : Math.abs(st) < .05 || st * I.steer < 0 ? 7 : lerp(4.6, 2.6, smooth(4, 20, car.sp)); I.steer += clamp(clamp(st, -1, 1) - I.steer, -dt * sr, dt * sr); I.thr += clamp(th - I.thr, -dt * 9, dt * 4.5); I.brk += clamp(br - I.brk, -dt * 9, dt * 6); I.hb += clamp(hb - I.hb, -dt * 9, dt * 9);
 }
-function tune(d) { S.st = (S.st + d + STATIONS.length) % STATIONS.length; snd.st = S.st; snd.step = 0; save(); const s = STATIONS[S.st]; toast(s.bpm ? `Радио «${s.n}», ${s.f}` : 'Радио выключено'); }
+function tune(d) { S.st = (S.st + d + STATIONS.length) % STATIONS.length; snd.st = S.st; snd.step = 0; save(); const s = STATIONS[S.st]; toast(s.f ? `Радио «${s.n}», ${s.f}` : 'Радио выключено'); }
 function toRoad() { const p = world.road.pos(Math.max(20, car.s), 0); car.reset({ x: p.x, z: p.z, h: p.h }, Math.max(20, car.s)); G.dr = 0; G.combo = 1; G.cut = 1; }
 
 // ---------- Игра ----------
-let acc = 0, vh = 0, hd = [0, 0], hx = [0, 0], hy = [0, 0], pin = [0, 0, 0, 0], head = [0, 0, 0, 0], shake = 0, orb = .5, navK = '', radT = 0;
+const lag = [0, 0]; let acc = 0, vh = 0, hd = [0, 0], hx = [0, 0], hy = [0, 0], pin = [0, 0, 0, 0], head = [0, 0, 0, 0], shake = 0, orb = .5, navK = '', radT = 0;
 const spring = (a, tgt, k, c, dt) => { a[1] += ((tgt - a[0]) * k - a[1] * c) * dt; a[0] += a[1] * dt; };
 function sim(dt) {
   input(dt); acc = Math.min(acc + dt, .1); const st = 1 / 240; let bump = 0; while (acc >= st) { car.step(st, I, world.road); bump = Math.max(bump, car.bump); acc -= st; }
@@ -154,8 +169,9 @@ function sim(dt) {
   // следы и снежная пыль
   const sh = Math.sin(car.h), ch = Math.cos(car.h); [[1, FA], [-1, FA], [1, RA], [-1, RA]].forEach(([sx, z], i) => { const x = car.x + ch * sx * TR + sh * z, zz = car.z - sh * sx * TR + ch * z, rearW = i > 1, q = world.road.find(x, zz, car.s), y = world.road.pos(q.s, q.u).y, sl = rearW ? car.slip : car.slipF; world.addTrail(i, x, y + .014, zz, ch, -sh, .16 + .30 * Math.min(1, sl));
     if (Math.random() < dt * (rearW ? 60 : 24) * clamp(sl * 1.2 + (car.sp > 9 ? .10 : 0) + car.bank * .8, 0, 1.3)) { const sp = rearW ? car.spin : 0; world.puff(x, y + .1, zz, car.vx * .45 - sh * sp * .35 + (Math.random() - .5) * 1.5, .7 + Math.random() * 1.1 + sl * .7, car.vz * .45 - ch * sp * .35 + (Math.random() - .5) * 1.5, .5 + Math.random() * .5, .16 + .30 * sl + .2 * car.bank, .9 + Math.random() * 1.3); } });
+  if (car.fire && Math.random() < dt * (9 + car.load * 26)) { const ex = car.x - ch * .42 - sh * 2.12, ez = car.z + sh * .42 - ch * 2.12, k = 1 + car.load * 2.2; world.puff(ex, view.car.position.y + .26, ez, car.vx * .75 - sh * k + (Math.random() - .5) * .3, .25 + Math.random() * .3, car.vz * .75 - ch * k + (Math.random() - .5) * .3, .13 + Math.random() * .08, .11 + car.load * .10, .8 + Math.random() * .9); }
   // очки за занос
-  const ang = Math.abs(car.beta) * 57.3; if (ang > 9 && car.sp > 6 && car.bank < .6) { G.drT += dt; G.still = 0; G.dr += dt * car.sp * Math.min(ang, 50) * .11 * G.combo; const c = Math.min(5, 1 + (G.drT / 2.5 | 0)); if (c > G.combo) { G.combo = c; } } else if (G.dr > 0) { G.still += dt; if (G.still > 1.1) { const p = Math.round(G.dr); if (p >= 20) { G.pts += p; toast(`+${p.toLocaleString('ru')} за занос`); if (p > S.bestDrift) S.bestDrift = p; if (G.pts > S.best) S.best = G.pts; save(); } G.dr = 0; G.drT = 0; G.combo = 1; } }
+  const ang = Math.abs(car.beta) * 57.3; if (ang > 9 && car.sp > 6 && car.bank < .6) { G.drT += dt; G.still = 0; G.mxA = Math.max(G.mxA || 0, Math.min(90, ang)); G.dr += dt * car.sp * Math.min(ang, 50) * .11 * G.combo; const c = Math.min(5, 1 + (G.drT / 2.5 | 0)); if (c > G.combo) { G.combo = c; } } else if (G.dr > 0) { G.still += dt; if (G.still > 1.1) { const p = Math.round(G.dr); if (p >= 20) { G.pts += p; toast(`+${p.toLocaleString('ru')} за занос`); if (p > S.bestDrift) { S.bestDrift = p; S.bestAng = G.mxA || 0; setTimeout(lbSend, 50); } if (G.pts > S.best) S.best = G.pts; save(); } G.dr = 0; G.drT = 0; G.combo = 1; G.mxA = 0; } }
   $('drift').className = G.dr > 15 ? 'on' : ''; if (G.dr > 15) { $('dp').textContent = Math.round(G.dr).toLocaleString('ru'); $('da').textContent = `${Math.round(ang)}°`; $('dx').textContent = G.combo > 1 ? `×${G.combo}` : ''; }
   G.time = (G.time || 0) + dt;
 }
@@ -167,7 +183,7 @@ function cameras(dt) {
     const j = shake * .012, e = view.eye; cam.fov = s.fov * (innerWidth < innerHeight ? 1.25 : 1) + clamp(car.sp - 6, 0, 30) * .30; cam.position.set(e.x + s.x / 100 + head[0] + (Math.random() - .5) * j, e.y + s.y / 100 + head[3] + (Math.random() - .5) * j, e.z + s.z / 100 + head[1]).applyMatrix4(m);
     const yaw = head[2] + G.look, pt = -.075 + clamp(car.ax * .0045, -.03, .03) + s.tilt * .01745 + G.lookY; tmp.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).transformDirection(m); cam.up.set(0, 1, 0).transformDirection(m).lerp(tmp2.set(0, 1, 0), .4); cam.lookAt(tmp.add(cam.position));
   } else {
-    const vd = car.sp > 3 && car.vf > 0 ? car.h + car.beta * .75 : car.h; vh += Math.atan2(Math.sin(vd - vh), Math.cos(vd - vh)) * (1 - Math.exp(-dt * 5)); const far = G.cam === 1, r = far ? 5.4 : 3.9, a = vh + Math.PI + G.lookT, y = far ? 1.75 : .95; cam.fov = (far ? 55 : 62) + clamp(car.sp - 8, 0, 25) * .35;
+    const vd = car.sp > 3 && car.vf > 0 ? car.h + car.beta * .75 : car.h; vh += Math.atan2(Math.sin(vd - vh), Math.cos(vd - vh)) * (1 - Math.exp(-dt * 5)); const far = G.cam === 1, r = (far ? 5.4 : 3.9) + (spring(lag, clamp(car.ax * .16, -.55, .75), 26, 8, dt), lag[0]), a = vh + Math.PI + G.lookT, y = far ? 1.75 : .95; cam.fov = (far ? 55 : 62) + clamp(car.sp - 8, 0, 25) * .35;
     cam.position.set(car.x + Math.sin(a) * r + (Math.random() - .5) * shake * .05, view.car.position.y + y - G.lookY * 2.2, car.z + Math.cos(a) * r); const q = world.road.find(cam.position.x, cam.position.z, car.s), g = world.road.pos(q.s, q.u).y + .35; if (cam.position.y < g) cam.position.y = g; tmp.set(car.x + Math.sin(vh) * 1.2, view.car.position.y + (far ? .95 : .85), car.z + Math.cos(vh) * 1.2); cam.up.set(0, 1, 0); cam.lookAt(tmp);
   }
 }
@@ -180,7 +196,7 @@ function frame(dt) {
   if (live) { const sp = [0, 2.9, 1.25][G.wip]; if (G.wip || G.wipT > .01) { const per = sp || 1.25; if (!G.wipT) snd.swish(.10); G.wipT += live; if (G.wipT > .55 && G.wipT - live <= .55) snd.swish(.07); const c = G.wipT / per; if (c >= 1) G.wipT = G.wip ? 0 : 0; const act = 1.05; view.wipe(G.wipT < act ? G.wipT / act : 0); if (!G.wip && G.wipT > act) G.wipT = 0; view.wsM.uniforms.uW.value = (G.wipT + per * .3) % per; } else view.wsM.uniforms.uW.value = Math.min(9, view.wsM.uniforms.uW.value + live * .5);
     view.hands(car.steer * 5.6, car.hb, S.manual || car.gear > 1 ? car.shift : 0, live); view.gauges(Math.abs(car.ww) * 3.6, car.rpm, { thr: car.thr, hi: G.hi, hb: car.hb }); spring(pin, clamp(-car.ay * .1, -.9, .9), 60, 1.6, live); { const b = [pin[2], pin[3]]; spring(b, clamp(-car.ax * .1, -.9, .9), 60, 1.6, live); pin[2] = b[0]; pin[3] = b[1]; } view.pine.rotation.set(-pin[2], Math.sin(G.t * .7) * .5 + .4, pin[0]);
     const t = world.road.nextTurn(car.s), d = t ? t.s - car.s : 0, on = t && d < 15, dist = !t ? 0 : on ? Math.max(0, Math.round((t.e - car.s) / 10) * 10) : Math.round(d / 10) * 10, v = t ? Math.round(Math.sqrt(t.R * 5.4) * 3.6 / 5) * 5 : 0, key = [t && t.dir, dist].join(); if (key !== navK) { navK = key; view.drawNav(t && (d < 420) ? t.dir : 0, dist, v, t ? t.ang : 1); }
-    if ((radT += live) > .06) { radT = 0; const s = STATIONS[S.st], n = new Date(); view.drawRadio(s.n, s.bpm ? s.f : `${n.getHours()}:${String(n.getMinutes()).padStart(2, '0')}`, s.bpm ? snd.bars : snd.bars.map(() => 0)); } }
+    if ((radT += live) > .06) { radT = 0; const s = STATIONS[S.st], n = new Date(); view.drawRadio(s.n, s.f ? s.f : `${n.getHours()}:${String(n.getMinutes()).padStart(2, '0')}`, s.f ? snd.bars : snd.bars.map(() => 0)); } }
   snd.update({ paused: G.mode !== 'drive', cock: G.cam === 0, rpm: car.rpm, load: car.load, fire: car.fire, wheel: car.ww, bank: car.bank, bumps: car.knocks.splice(0), v: car.sp, slip: Math.max(car.slip, car.slipF * .6, car.bank * .7 * Math.min(1, car.sp / 5)) }, S, dt); render(dt); hud();
 }
 function loop(t) { requestAnimationFrame(loop); const raw = (t - lt) / 1000; lt = t; if (!world || raw <= 0) return; const dt = Math.min(raw, .05); if (G.err) return; try { frame(dt); } catch (e) { G.err = e; console.error(e); fail('Игра остановилась из-за ошибки: ' + e.message); }
@@ -191,11 +207,32 @@ let toT; function toast(s) { $('toast').textContent = s; $('toast').className = 
 function fail(s) { $('load').className = 'err'; $('load').hidden = false; $('lt').textContent = s; }
 function full() { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else { const p = d.documentElement.requestFullscreen && d.documentElement.requestFullscreen(); p && p.catch(() => toast('Полный экран здесь недоступен')); } }
 
+// ---------- Топ лидеров ----------
+// Общая таблица: Firebase Realtime Database по обычному REST, адрес в lb.js. Записи только добавляются, правила базы не дают чужие менять.
+const BRD = { url: (window.LB_URL || '').replace(/\/+$/, ''), list: [], at: 0, st: '' }, esc = q => String(q).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), nick = q => String(q || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+if (!S.pid) { S.pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); save(); }
+async function lbLoad(force) {
+  if (!BRD.url || !force && Date.now() - BRD.at < 20000) return; BRD.at = Date.now(); if (!BRD.list.length) BRD.st = 'Загружаю таблицу…';
+  try { const r = await fetch(BRD.url + '/drift.json?orderBy=%22s%22&limitToLast=300', { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw Error(r.status); const o = await r.json() || {}, m = new Map(); for (const e of Object.values(o)) { if (!e || !(e.s > 0) || typeof e.p !== 'string') continue; const q = m.get(e.p); if (!q || e.s > q.s) m.set(e.p, { p: e.p, n: nick(e.n) || 'Без имени', s: Math.round(e.s), a: +e.a || 0 }); } BRD.list = [...m.values()].sort((a, b) => b.s - a.s).slice(0, 50); BRD.st = BRD.list.length ? '' : 'Пока никого. Проедьте боком первым.'; }
+  catch (e) { BRD.st = BRD.list.length ? '' : 'Таблица сейчас недоступна. Ваш рекорд сохранён в браузере.'; } if (tab === 'top' && $('panel').classList.contains('on')) draw();
+}
+let lbBusy = 0; async function lbSend() { // отправляется только лучший занос и только когда игрок назвал имя
+  if (!BRD.url || !S.name || S.bestDrift < 100 || S.bestDrift <= (S.sent || 0) || lbBusy) return; lbBusy = 1; const s = S.bestDrift;
+  try { const r = await fetch(BRD.url + '/drift.json', { method: 'POST', body: JSON.stringify({ p: S.pid, n: S.name, s, a: Math.round(S.bestAng || 0), t: { '.sv': 'timestamp' } }), signal: AbortSignal.timeout(9000) }); if (!r.ok) throw Error(r.status); S.sent = s; save(); await lbLoad(1); const i = BRD.list.findIndex(e => e.p === S.pid); if (i >= 0 && G.mode === 'drive') toast(`Вы на ${i + 1} месте в топе`); } catch (e) { BRD.st = BRD.list.length ? '' : 'Результат отправится, когда появится связь.'; } lbBusy = 0; if (S.bestDrift > (S.sent || 0) && S.sent === s) lbSend();
+}
+function lbHtml() {
+  const me = S.pid, L = BRD.list, num = n => n.toLocaleString('ru'), row = (e, i) => `<li${e.p === me ? ' class="me"' : ''}><b>${i + 1}</b><span>${esc(e.n)}</span><i>${e.a ? e.a + '°' : ''}</i><strong>${num(e.s)}</strong></li>`, i = L.findIndex(e => e.p === me);
+  return `<form id="nf"><label for="nm">Ваше имя в топе</label><div><input id="nm" maxlength="16" autocomplete="off" placeholder="Например, Матрос" value="${esc(S.name || '')}"><button class="txt" type="submit">Сохранить</button></div></form>`
+    + `<p>${S.bestDrift ? `Ваш лучший занос: ${num(S.bestDrift)}${i >= 0 ? `, место ${i + 1}` : ''}.` : 'Лучший занос за один раз попадает в топ, минимум 100 очков.'} ${!BRD.url ? 'Общая таблица ещё не подключена, рекорды хранятся в этом браузере.' : S.name ? '' : 'Впишите имя, чтобы попасть в таблицу. Имя и очки увидят все.'}</p>`
+    + (L.length ? `<ol class="top">${L.map(row).join('')}</ol>` : BRD.st && BRD.url ? `<p>${BRD.st}</p>` : '');
+}
+
 // ---------- Меню ----------
 const seg = (k, o) => ({ k, o }), rng_ = (k, a, b, u = '', st = 1) => ({ k, a, b, u, st }), YN = [[0, 'Выкл'], [1, 'Вкл']];
 const TABS = {
+  top: ['Топ', []],
   gfx: ['Графика', [['Качество', seg('gfx', [['auto', 'Авто'], ['smooth', 'Плавно'], ['balance', 'Баланс'], ['beauty', 'Красиво'], ['manual', 'Вручную']])], ['Масштаб картинки', rng_('scale', 40, 150, ' %'), () => S.gfx === 'manual'], ['Смаз в движении', seg('mb', YN)], ['Зеркала', seg('mirrors', YN)], ['Снегопад', seg('snow', [[0, 'Слабый'], [1, 'Густой']])], ['Приборы на экране', seg('hud', YN)], ['Навигатор', seg('nav', YN)], ['Показывать кадры в секунду', seg('fps', YN)]]],
-  ctl: ['Управление', [['Коробка', seg('manual', [[0, 'Автомат'], [1, 'Ручная']])], ['Помощь в заносе', rng_('assist', 0, 100, ' %')], ['Скорость руля', rng_('steer', 50, 160, ' %')], ['Обзор мышью', rng_('look', 30, 200, ' %')]]],
+  ctl: ['Управление', [['Коробка', seg('manual', [[0, 'Автомат'], [1, 'Ручная']])], ['Помощь в заносе', rng_('assist', 0, 100, ' %')], ['Подруливание', seg('align', YN)], ['Скорость руля', rng_('steer', 50, 160, ' %')], ['Обзор мышью', rng_('look', 30, 200, ' %')]]],
   snd: ['Звук', [['Общая громкость', rng_('vol.all', 0, 100, ' %')], ['Мотор', rng_('vol.eng', 0, 150, ' %')], ['Колёса и снег', rng_('vol.snow', 0, 150, ' %')], ['Ветер', rng_('vol.wind', 0, 150, ' %')], ['Магнитола', rng_('vol.rad', 0, 100, ' %')], ['Станция', seg('st', STATIONS.map((s, i) => [i, s.n[0] + s.n.slice(1).toLowerCase()]))]]],
   seat: ['Посадка', [['Угол обзора', rng_('seat.fov', 45, 90, '°')], ['Вправо или влево', rng_('seat.x', -8, 8, ' см')], ['Ниже или выше', rng_('seat.y', -8, 6, ' см')], ['Назад или вперёд', rng_('seat.z', -20, 20, ' см')], ['Наклон взгляда', rng_('seat.tilt', -12, 12, '°')]]],
 };
@@ -203,22 +240,24 @@ const KEYS = [['Газ и тормоз', 'W S, стрелки'], ['Руль', 'A
 const gv = k => k.split('.').reduce((o, q) => o[q], S), sv = (k, v) => { const p = k.split('.'), l = p.pop(); p.reduce((o, q) => o[q], S)[l] = v; save(); apply(k); }; let tab = 'gfx', from = 'menu';
 function draw() {
   $('tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${k === tab}">${t[0]}</button>`).join('');
+  if (tab === 'top') { const a = document.activeElement; if (a && a.id === 'nm') return; $('rows').innerHTML = lbHtml(); lbLoad(); return; }
   $('rows').innerHTML = TABS[tab][1].filter(r => !r[2] || r[2]()).map(([n, c]) => { const id = 'o-' + c.k.replace('.', '-'), v = gv(c.k); return c.o ? `<div class="row"><span id="${id}">${n}</span><div class="seg" role="group" aria-labelledby="${id}">${c.o.map(([a, b]) => `<button data-k="${c.k}" data-v="${a}" aria-pressed="${String(v) === String(a)}">${b}</button>`).join('')}</div></div>` : `<div class="row"><label for="${id}">${n}</label><div class="rng"><input type="range" id="${id}" data-k="${c.k}" data-u="${c.u}" min="${c.a}" max="${c.b}" step="${c.st}" value="${v}"><output>${v}${c.u}</output></div></div>`; }).join('')
     + (tab === 'ctl' ? `<dl class="keys">${KEYS.map(k => `<div><dt>${k[0]}</dt><dd>${k[1]}</dd></div>`).join('')}</dl><p>Геймпад подключится сам: курки это газ и тормоз, A ручник, Y камера. ${padOn ? 'Сейчас он найден.' : 'Сейчас не найден, нажмите на нём любую кнопку.'} На телефоне кнопки появятся на экране.</p>` : tab === 'seat' ? '<button class="txt" id="seat0">Вернуть посадку как была</button>' : tab === 'snd' && !INSIDE ? '<p>Мотор: запись ВАЗ-2101, автор Adrian _ (Adrijen), <a href="https://commons.wikimedia.org/wiki/File:Lada_2101_-_engine_and_exhaust_sound_(YouTube_yh69aBgYD30).opus" target="_blank" rel="noopener">Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, нарезана и обработана. Снег: IgnasD, OpenGameArt, CC0.</p>' : '');
 }
 $('panel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tab) { tab = b.dataset.tab; setSeat(); draw(); $('tab-' + tab).focus({ preventScroll: true }); } else if (b.dataset.k) { const v = b.dataset.v, f = `[data-k="${b.dataset.k}"][data-v="${v}"]`; sv(b.dataset.k, isNaN(+v) ? v : +v); draw(); const q = document.querySelector(f); q && q.focus({ preventScroll: true }); } else if (b.id === 'seat0') { S.seat = { ...DEF.seat }; save(); draw(); } });
+$('panel').addEventListener('submit', e => { e.preventDefault(); S.name = nick($('nm').value); save(); $('nm').blur(); toast(S.name ? 'Имя сохранено' : 'Имя убрано'); draw(); lbSend(); });
 $('panel').addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; t.nextElementSibling.textContent = t.value + t.dataset.u; sv(t.dataset.k, +t.value); });
 function setSeat() { G.seat = tab === 'seat' && G.mode === 'pause'; $('panel').classList.toggle('side', !!G.seat); if (G.seat && G.cam) { G.cam = 0; G.cut = 1; } }
 function apply(k) { if (!k || k === 'gfx' || k === 'scale') { if (k === 'gfx') G.scaleA = 1; resize(); } if (k === 'st') { snd.st = S.st; snd.step = 0; } document.body.classList.toggle('nohud', !S.hud); if (!S.fps) $('fps').textContent = ''; icons(); }
 function icons() { $('bm').setAttribute('aria-pressed', !S.mute); $('bm').querySelector('path').setAttribute('d', S.mute ? 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6' : 'M4 9h4l5-4v14l-5-4H4zM17 8c2 2 2 6 0 8M19.5 5.500c4 4 4 9 0 13'); }
 function mode(m) { G.mode = m; document.body.dataset.m = m; }
-function pause() { mode('pause'); from = 'pause'; open('Пауза', 'Продолжить'); } function open(t, b) { $('pt').textContent = t; $('go2').textContent = b; $('exit').hidden = from !== 'pause'; $('panel').classList.add('on'); setSeat(); draw(); $('go2').focus({ preventScroll: true }); $('panel').scrollTop = 0; }
+function pause() { mode('pause'); from = 'pause'; if (tab === 'top' && !BRD.url) tab = 'gfx'; open('Пауза', 'Продолжить'); } function open(t, b) { $('pt').textContent = t; $('go2').textContent = b; $('exit').hidden = from !== 'pause'; $('panel').classList.add('on'); setSeat(); draw(); $('go2').focus({ preventScroll: true }); $('panel').scrollTop = 0; }
 function back() { $('panel').classList.remove('on', 'side'); G.seat = 0; if (from === 'pause') { mode('drive'); snd.start(); lt = performance.now(); } else $('go').focus(); }
 function drive() { snd.st = S.st; snd.start(); if (!G.started) { G.started = 1; car.start(); snd.starter(); } mode('drive'); G.cam = 0; G.cut = 1; vh = car.h; if (document.activeElement) document.activeElement.blur(); }
 function menu() { $('panel').classList.remove('on', 'side'); G.seat = 0; mode('menu'); $('toast').className = ''; G.started = 0; G.cut = 1; world.reset(1 + Math.random() * 9999 | 0); place(); G.pts = 0; G.dr = 0; G.time = 0; best(); $('go').focus(); }
 function best() { $('best').textContent = S.best ? `Рекорд ${S.best.toLocaleString('ru')}, лучший занос ${S.bestDrift.toLocaleString('ru')}` : 'Рекорда пока нет'; }
 function place() { const s = 51, p = world.road.pos(s, -1.3); car.reset({ x: p.x, z: p.z, h: p.h + .0 }, s); vh = car.h; hs = ''; }
-$('go').onclick = drive; $('set').onclick = () => { from = 'menu'; open('Настройки', 'Готово'); }; $('go2').onclick = $('px').onclick = back; $('exit').onclick = menu; $('bp').onclick = pause; $('bc').onclick = () => ACT.KeyC(); $('br').onclick = () => tune(1); $('bm').onclick = () => ACT.KeyM(); $('bf').onclick = full; for (const b of document.querySelectorAll('#ico button')) b.addEventListener('click', () => b.blur());
+$('go').onclick = drive; $('set').onclick = () => { from = 'menu'; if (tab === 'top') tab = 'gfx'; open('Настройки', 'Готово'); }; $('top').onclick = () => { from = 'menu'; tab = 'top'; open('Топ дрифта', 'Готово'); }; $('go2').onclick = $('px').onclick = back; $('exit').onclick = menu; $('bp').onclick = pause; $('bc').onclick = () => ACT.KeyC(); $('br').onclick = () => tune(1); $('bm').onclick = () => ACT.KeyM(); $('bf').onclick = full; for (const b of document.querySelectorAll('#ico button')) b.addEventListener('click', () => b.blur());
 addEventListener('resize', () => { resize(); });
 
 (async () => {

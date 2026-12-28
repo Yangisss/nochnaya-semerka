@@ -1,7 +1,7 @@
 // «Семёрка»: модель из Blender (car/semerka.*), её освещение, салон, приборы, руки. Вперёд = +z, влево = +x, вверх = +y, метры.
 'use strict';
 const FA = 1.212, RA = -1.212, WR = .286, TR = .690;
-const UC = { uAmb: { value: new THREE.Vector3() }, uCock: { value: 1 }, uDash: { value: 1 } };
+const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 } };
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
@@ -9,7 +9,7 @@ const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) **
 const CAR_VS = /* glsl */`attribute vec2 bk; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB;
 void main(){ vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const CAR_FN = /* glsl */`
-varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec3 uAmb; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow;
+varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO;
 // фактуры обивки: узор в осях детали, гаснет, когда мельче пикселя
 float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -31,11 +31,12 @@ float through(vec3 p,vec3 l){
   return y*(bar(-.235,f,q.z,.014)+.45*bar(r,-.312,q.z,.014));
 }
 // грубое отражение ночного леса: снег внизу, тёмные ели, небо
-vec3 env(vec3 r,vec3 lp){ float h=texture2D(uNoise,vec2(atan(r.x,r.z)*.9+vP.z*.01,.3)).r;
+vec3 env0(vec3 r,vec3 lp){ float h=textureLod(uNoise,vec2(atan(r.x,r.z)*.9+vP.z*.01,.3),0.).r;
   vec3 g=uAmb*vec3(.80,.85,.93)*.42+AMB*.6, tr=uAmb*.05+AMB*.1, sk=uAmb*.10+AMB*1.2;
   return mix(mix(g,tr,smoothstep(-.10,.05,r.y)),sk,smoothstep(.12+.35*h,.34+.45*h,r.y)); }
+vec3 env(vec3 r,vec3 lp,float ro){ if(uEnvO<.5) return env0(r,lp); vec3 q=r+(vP-(uCarC+vec3(0.,1.,0.)))*.10; return min(textureLod(uEnv,q,ro*6.5).rgb,12.); } // небольшой сдвиг: отражение ползёт по кузову
 vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 V,vec3 lp,float inside){
-  vec3 f0=mix(vec3(.04),base,metal), dc=base*(1.-metal), c=vec3(0.); float gl=mix(420.,6.,sqrt(rough)), ns=(gl+8.)*.04;
+  vec3 f0=mix(vec3(.05),base,metal), dc=base*(1.-metal), c=vec3(0.); float gl=mix(420.,6.,sqrt(rough)), ns=(gl+8.)*.04;
   for(int i=0;i<${NL};i++){ vec3 L=uLP[i].xyz-vP; float d2=dot(L,L); if(uLP[i].w<.01||d2>14000.) continue; vec3 l=L*inversesqrt(d2);
     float nl=dot(n,l); if(nl<=0.) continue; float s=1.; if(inside>.5) s=through(lp,normalize(mat3(uCarInv)*l)); if(s<.004) continue;
     float nh=max(dot(n,normalize(l+V)),0.); c+=uLC[i]*uLP[i].w*s*nl/(d2+10.)*(dc+f0*pow(nh,gl)*ns)*(inside>.5?mix(.35,1.,vB.y):1.); }
@@ -48,13 +49,13 @@ vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 V,vec3 lp,float inside)
     c+=(f0+(1.-rough)*F*.2)*uAmb*.03*(1.-rough);
   } else {
     float ao=mix(.35,1.,smoothstep(.05,.55,lp.y)); float side=.5+.5*dot(n,normalize(vec3(uHF.x,.25,uHF.z))); c+=dc*(uAmb*mix(.17,.085,up)*mix(.62,1.30,side)+AMB)*ao;
-    c+=(f0+(1.-f0)*F*(1.-rough))*env(reflect(-V,n),lp)*(1.-rough*.75)*ao*1.7;
+    c+=(f0+(1.-f0)*F*(1.-rough))*env(reflect(-V,n),lp,rough)*(1.-rough*.55)*ao*1.7;
   }
   return c;
 }
 `;
 const CMAT = { // базовые цвета и свойства — те же, что в Blender
-  Paint: [[.79, .78, .75], .22, 0], SideL: [0, .22, 0, 1], SideR: [0, .22, 0, 1], HoodArt: [0, .22, 0, 2], RoofArt: [0, .22, 0, 3], Badge: [0, .3, 0, 4],
+  Paint: [[.79, .78, .75], .11, 0], SideL: [0, .11, 0, 1], SideR: [0, .11, 0, 1], HoodArt: [0, .11, 0, 2], RoofArt: [0, .11, 0, 3], Badge: [0, .3, 0, 4],
   Chrome: [[.78, .79, .80], .1, 1], Alu: [[.62, .63, .65], .3, 1], Reflector: [[.9, .9, .9], .08, 1], LampReflector: [[.9, .9, .92], .12, 1], Plastic: [[.022, .022, .023], .45, 0], Gloss: [[.008, .008, .009], .18, 0],
   Rubber: [[.012, .012, .012], .62, 0], Tire: [[.018, .018, .019], .75, 0], Under: [[.006, .006, .006], .95, 0], LensAmber: [[.42, .10, .02], .16, 0], LensRed: [[.42, .008, .006], .1, 0], LensClear: [[.6, .6, .62], .1, 0], Bulb: [[1, 1, 1], .3, 0],
   Burgundy: [[.17, .012, .055], .4, 0], Sticker: [[.03, .55, .38], .4, 0], Strip: [[.84, .85, .86], .35, 0], Steel: [[.60, .59, .56], .38, .35], SteelDark: [[.05, .05, .055], .5, .8],

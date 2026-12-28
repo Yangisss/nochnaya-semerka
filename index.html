@@ -36,10 +36,10 @@ h1{font:800 clamp(64px,11vw,148px)/.82 var(--n);margin:0 0 18px;letter-spacing:-
 @media(max-aspect-ratio:3/2) and (min-width:701px){#menu p{max-width:21ch}}
 @media(max-height:560px){h1{font-size:64px;margin-bottom:8px}#menu p{margin-bottom:12px;font-size:17px}#menu small{margin-top:8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-#rows a{color:#ff86bd}</style></head>
+#rows a{color:#ff86bd}#nf{padding:12px 0 4px}#nf label{display:block;color:var(--dim);font-size:16px;margin-bottom:4px}#nf .txt{flex:none}#nf div{display:flex;gap:16px;align-items:center}#nm{font:inherit;font-size:19px;color:var(--ink);background:rgba(238,241,246,.08);border:1px solid var(--line);border-radius:4px;min-height:48px;padding:0 14px;flex:0 1 320px;width:100%;user-select:text;-webkit-user-select:text}.top{list-style:none;margin:8px 0 0;padding:0;font-size:18px}.top li{display:grid;grid-template-columns:44px 1fr auto 96px;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}.top b,.top i{color:var(--dim);font-weight:500;font-style:normal}.top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top strong{text-align:right;font-variant-numeric:tabular-nums}.top .me span,.top .me strong{color:#ff86bd}</style></head>
 <body data-m="load">
 <canvas id="c" aria-label="Игровое поле"></canvas>
-<main id="menu"><h1>Ночная<br>семёрка</h1><p>Зимний лес, полный бак и задний привод. Держите занос и не ловите сугробы.</p><div class="acts"><button class="big" id="go">Поехали</button><button class="txt" id="set">Настройки</button></div><small id="best"></small></main>
+<main id="menu"><h1>Ночная<br>семёрка</h1><p>Зимний лес, полный бак и задний привод. Держите занос и не ловите сугробы.</p><div class="acts"><button class="big" id="go">Поехали</button><button class="txt" id="top">Топ дрифта</button><button class="txt" id="set">Настройки</button></div><small id="best"></small></main>
 <div id="hud">
 <div id="tl"><div id="pts">0</div><div id="time"></div><span id="fps"></span></div>
 <div id="ico"><button id="bc" aria-label="Сменить камеру" title="Камера (C)"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z"/></svg></button><button id="br" aria-label="Следующая станция" title="Радио (N)"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button><button id="bm" aria-label="Звук" title="Звук (M)"><svg viewBox="0 0 24 24"><path d=""/></svg></button><button id="bf" aria-label="Полный экран" title="Полный экран (L)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="bp" aria-label="Пауза" title="Пауза (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
@@ -52,5 +52,5 @@ h1{font:800 clamp(64px,11vw,148px)/.82 var(--n);margin:0 0 18px;letter-spacing:-
 <div id="load"><p id="lt">Прогреваем мотор</p><i><b id="lb"></b></i></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="world.js"></script><script src="car.js"></script><script src="snd/pack.js"></script>
-<script src="audio.js"></script><script src="game.js"></script>
+<script src="snd/radio.js"></script><script src="lb.js"></script><script src="audio.js"></script><script src="game.js"></script>
 </body></html>

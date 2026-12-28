@@ -41,8 +41,11 @@ class Sound {
   hit(t, d, v, f, type = 'highpass') { const s = this.c.createBufferSource(); s.buffer = this.nb; const q = this.c.createBiquadFilter(); q.type = type; q.frequency.value = f; s.connect(q); this.env(q, t, .001, d, v).connect(this.mus); s.start(t, Math.random() * 2); s.stop(t + d + .05); }
   thump(v) { if (!this.on) return; if (this.shot('knock', v * 1.5, .72)) { this.knock(v * .6, 900, .3); return; } const t = this.c.currentTime; this.osc('sine', 90, t, .004, .25, v, this.cab, 38); this.knock(v * .9, 900, .3); this.knock(v * .5, 3500, .45, 0, this.in, .03); }
   note(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+  song(S) { // песня из файла: грузится, когда станцию включили в первый раз
+    if (this.sg || this.sgWait) return; this.sgWait = 1; fetch(S.src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => { const s = this.sg = this.c.createBufferSource(), g = this.c.createGain(); g.gain.value = 0; s.buffer = b; s.loop = true; s.connect(g); g.connect(this.radG); s.start(); this.sgG = g; }).catch(e => { console.warn('песня не загрузилась', e); S.f = 'НЕТ СИГНАЛА'; });
+  }
   music() { // простые собственные мелодии, такт за тактом
-    const S = STATIONS[this.st]; if (!S || !S.bpm) { this.next = this.c.currentTime + .05; return; } const q = 15 / S.bpm;
+    const S = STATIONS[this.st]; if (S && S.src) this.song(S); if (!S || !S.bpm) { this.next = this.c.currentTime + .05; return; } const q = 15 / S.bpm;
     if (this.next < this.c.currentTime - .3) this.next = this.c.currentTime + .05;
     while (this.next < this.c.currentTime + .22) {
       const i = this.step % 16, bar = this.step / 16 | 0, ch = S.prog[bar % S.prog.length], sec = (bar >> 3) % 4, r = rng(bar * 31 + i * 7 + this.st * 999), t = this.next + (S.swing && i % 2 ? q * S.swing : 0), root = ch[0];
@@ -68,7 +71,7 @@ class Sound {
     go(this.slipG.gain, sl ** 1.2 * .42 * (dim + .3) / 1.3 * sn, .05); this.slp.playbackRate.setTargetAtTime(.8 + sl * .25 + C(v / 40, 0, .2), t, .06); go(this.slipR.gain, sl * .28 * (dim + 1) / 2 * sn, .05);
     go(this.windG.gain, C((v - 7) / 30, 0, 1) ** 1.5 * .30 * V.wind / 100); go(this.windF.frequency, 300 + v * 20);
     for (const b of p.bumps) this.knock(C(b, 0, 1) * .5 * sn, 260, .09, 62);
-    go(this.radG.gain, V.rad / 100 * (p.cock ? .8 : .4)); if (!p.paused) this.music(); else this.next = t + .1;
+    go(this.radG.gain, V.rad / 100 * (p.cock ? .8 : .4)); if (!p.paused) this.music(); else this.next = t + .1; if (this.sg) { const on = !p.paused && STATIONS[this.st] && STATIONS[this.st].src; go(this.sgG.gain, on ? .62 : 0, .04); this.sg.playbackRate.value = on ? 1 : 0; } // на паузе песня ждёт
     this.an.getByteFrequencyData(this.fd); for (let i = 0; i < 12; i++) this.bars[i] += (this.fd[1 + (i * i * .3 + i) | 0] / 255 - this.bars[i]) * Math.min(1, dt * 16);
   }
 }
@@ -77,4 +80,5 @@ const STATIONS = [
   { id: 'lofi', n: 'ПЕЧКА', f: '101.2 FM', bpm: 76, swing: .24, key: 62, prog: [[62, 65, 69, 72], [55, 65, 71, 74], [60, 64, 67, 71], [57, 61, 64, 67]] },
   { id: 'phk', n: 'ЗАНОС', f: '104.5 FM', bpm: 132, key: 54, prog: [[54], [54], [50], [49]], mel: [12, null, null, 12, null, null, 15, null, 14, null, 12, null, 10, null, 7, null, 12, null, null, 12, null, null, 17, null, 15, null, 14, null, 10, null, 14, null] },
   { id: 'off', n: 'ВЫКЛ', f: '' },
+  ...(window.SONG ? [{ id: 'song', ...window.SONG }] : []),
 ];
