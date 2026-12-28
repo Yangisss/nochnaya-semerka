@@ -1,15 +1,16 @@
 // «Семёрка»: модель из Blender (car/semerka.*), её освещение, салон, приборы, руки. Вперёд = +z, влево = +x, вверх = +y, метры.
 'use strict';
 const FA = 1.212, RA = -1.212, WR = .286, TR = .690;
-const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 } };
+const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
 
-const CAR_VS = /* glsl */`attribute vec2 bk; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB;
-void main(){ vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vT=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`; // не через мировые координаты: далеко от старта им не хватает точности, и изнанка кузова лезет сквозь краску
+const CAR_VS = /* glsl */`attribute vec2 bk; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB; uniform vec4 uDn[6]; uniform vec3 uDd[6]; uniform float uDk;
+void main(){ vec3 pos=position,nrm=normal; if(uDk>.5) for(int i=0;i<6;i++){ if(uDn[i].w<.004) continue; vec3 q=position-uDn[i].xyz; float k=smoothstep(.80,.0,length(q*vec3(1.,.8,1.))); if(k<=0.) continue; float cr=sin(position.x*31.+position.y*19.)*sin(position.y*27.-position.z*23.+position.x*9.); pos+=uDd[i]*uDn[i].w*k*(1.+.35*cr); nrm+=k*min(uDn[i].w*7.,.8)*vec3(cos(position.x*31.+position.y*19.),.8*cr,cos(position.z*23.-position.y*27.)); }
+  vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(pos,1.); vP=w.xyz; vN=mat3(modelMatrix)*normalize(nrm); vT=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.); }`; // не через мировые координаты: далеко от старта им не хватает точности, и изнанка кузова лезет сквозь краску
 const CAR_FN = /* glsl */`
-varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO;
+varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec4 uSnB; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO;
 // фактуры обивки: узор в осях детали, гаснет, когда мельче пикселя
 float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -81,7 +82,10 @@ function carMat(name, inside = 0, o = {}) {
       // зимняя грязь: брызги по низу и за колёсами, соль на корме
       if(ins<.5){ vec2 q=abs(vM.x)>.6?lp.zy:abs(vM.z)>.6?lp.xy+3.:lp.xz; float n1=texture2D(uNoise,q*vec2(.9,.55)).r,n2=texture2D(uSnow,mat2(.8,.6,-.6,.8)*q*1.3+.4).r,n3=smoothstep(.25,.75,texture2D(uSnow,mat2(.45,-.89,.89,.45)*q*3.7).r);
         float arch=max(exp(-pow((lp.z-.72)*2.6,2.)),exp(-pow((lp.z+1.72)*2.6,2.)))*step(.5,abs(lp.x)), back=smoothstep(-1.95,-2.08,lp.z), top=.40+.20*arch+.30*back+(n1-.5)*.34+(n2-.5)*.20;
-        float dk=smoothstep(top+.13,top-.24,lp.y)*(.55+.55*n3)*.62; dk=max(dk,smoothstep(.80,.95,n3)*smoothstep(top+.34,top-.05,lp.y)*.38); base=mix(base,vec3(.200,.182,.165),clamp(dk,0.,.72)); rough=mix(rough,.85,clamp(dk*1.3,0.,1.)); }`}
+        float dk=smoothstep(top+.13,top-.24,lp.y)*(.55+.55*n3)*.62; dk=max(dk,smoothstep(.80,.95,n3)*smoothstep(top+.34,top-.05,lp.y)*.38); base=mix(base,vec3(.200,.182,.165),clamp(dk,0.,.72)); rough=mix(rough,.85,clamp(dk*1.3,0.,1.)); }
+      ${name === 'Tire' ? '' : `if(ins<.5&&dot(uSnB,uSnB)>.0004){ vec2 q=abs(vM.y)>.6?lp.xz:abs(vM.x)>.6?lp.zy:lp.xy+5.; vec4 t1=texture2D(uSnow,q*.55),t2=texture2D(uSnow,mat2(.8,.6,-.6,.8)*q*2.1); float m=t1.r*.65+t2.r*.35;
+        float am=max(max(uSnB.x*smoothstep(1.2,2.05,lp.z)*smoothstep(1.05,.45,lp.y),uSnB.y*smoothstep(.62,.80,lp.x)*smoothstep(1.0,.35,lp.y)),max(uSnB.z*smoothstep(-.62,-.80,lp.x)*smoothstep(1.0,.35,lp.y),uSnB.w*smoothstep(.72,.93,ln.y)*smoothstep(.45,.75,lp.y)));
+        float k=smoothstep(1.-am,1.-am+.16,m*.62+.19); if(k>0.){ base=mix(base,vec3(.80,.85,.93)*(.62+.5*t2.r),k); rough=mix(rough,.95,k); n=normalize(n+mat3(inverse(uCarInv))*vec3(t2.g-.5,0.,t2.b-.5)*k*.8); } }`}`}
       gl_FragColor=vec4(shade(base,rough,uMetal,n,V,lp,ins)+em,1.); }`,
     { uBase: { value: v3(...(c[0] || [1, 1, 1])) }, uEm: { value: v3() }, uRough: { value: c[1] }, uMetal: { value: c[2] }, uMap: { value: null }, ...UC }, { side: THREE.DoubleSide, ...o });
 }
@@ -200,14 +204,15 @@ function buildCar(data, mir) {
   const a1 = v3(), a2 = v3(), a3 = v3(), a4 = v3(), a5 = v3(), UP = v3(0, 1, 0), qH = new THREE.Quaternion(), qI = new THREE.Quaternion(), YA = v3(0, 1, 0), limb = (o, a, b) => { o.position.copy(a); o.scale.y = a.distanceTo(b) / .29; o.quaternion.setFromUnitVectors(UP, a3.copy(b).sub(a).normalize()); };
 
   // ---- Снег на лобовом ----
-  const wsM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uW: { value: 0 }, uL: { value: v3() } },
+  const wsM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uW: { value: 0 }, uL: { value: v3() }, uS: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: /* glsl */`varying vec2 v; uniform float uW; uniform vec3 uL; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
+    fragmentShader: /* glsl */`varying vec2 v; uniform float uW; uniform vec3 uL,uS; // uS: снег на стекле там, где щётки не достают, под щётками, рисунок пятен
+      float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec4 a=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.,0.),vec2(127.1,311.7)),dot(i+vec2(0.,1.),vec2(127.1,311.7)),dot(i+1.,vec2(127.1,311.7))))*43758.5); return mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y); } float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
       float swept(vec2 p,vec2 c){ vec2 d=p-c; float r=length(d),a=atan(d.y,d.x); return smoothstep(.05,.07,r)*smoothstep(.485,.47,r)*smoothstep(.10,.16,a)*smoothstep(1.98,1.88,a); }
       void main(){ vec2 p=v; float s=max(swept(p,vec2(-.40,-.026)),swept(p,vec2(.17,-.026))); float o=0.;
         for(int k=0;k<2;k++){ float n=k==0?105.:58.; vec2 q=p*n,i=floor(q),f=fract(q)-.5; float r=h(i+float(k)*19.),born=h(i+7.+float(k)); vec2 j=vec2(h(i+3.),h(i+5.))-.5; float d=length(f-j*.6);
           float keep=mix(step(r,.13),step(r,.14)*smoothstep(born*7.,born*7.+.15,uW),s); o=max(o,keep*smoothstep(.17+.10*r,.02,d)); }
-        float edge=(1.-s)*smoothstep(.075,0.,p.y)*.7; gl_FragColor=vec4(uL,max(o*.5,edge*.55)); }` });
+        float edge=(1.-s)*smoothstep(.075,0.,p.y)*.7; float am=mix(uS.x*.62,uS.y*.80,s),cl=0.,th=0.; if(am>.01){ vec2 q=p*vec2(8.,10.)+uS.z; float m=vn(q)*.40+vn(q*2.6)*.30+vn(q*7.)*.18+vn(q*19.)*.12; th=m-(1.-am)+.10*smoothstep(.40,.0,p.y); float gr=vn(p*150.)*.6+vn(p*340.)*.4; cl=smoothstep(.0,.20,th)*mix(smoothstep(.25,.75,gr+th*1.6),1.,smoothstep(.12,.40,th)); th=clamp(th*2.2,0.,1.)*(.55+.9*gr*vn(q*4.)+.35*vn(q*1.4)); } gl_FragColor=vec4(uL*mix(1.,.30+.75*th,cl),max(cl*.93,max(o*.5,edge*.55))); }` });
   { const nu = 28, nv = 10, P = [], Q = [], I = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const t = lerp(.05, .66, j / nv), x = lerp(-1, 1, i / nu) * lerp(.715, .625, t); P.push(...WS(x, t, .006)); Q.push(-x, t * .523); if (i < nu && j < nv) { const a = j * (nu + 1) + i, b = a + nu + 1; I.push(a, a + 1, b, a + 1, b + 1, b); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2)); g.setIndex(I); add(g, wsM).renderOrder = 6; }
   car.traverse(o => { o.frustumCulled = false; });
@@ -215,6 +220,9 @@ function buildCar(data, mir) {
 
   return {
     car, body, nav, pine, mirs, M, wsM, lensM, eye: v3(.36, 1.130, -.30), radioMesh,
+    dent(x, y, z, dx, dz, d) { const A = UC.uDn.value, D = UC.uDd.value; let i = A.findIndex(a => a.w > 0 && Math.hypot(a.x - x, a.z - z) < .45); if (i < 0) { i = A.findIndex(a => a.w <= 0); if (i < 0) i = A.reduce((b, a, k) => a.w < A[b].w ? k : b, 0); A[i].set(x, y, z, 0); D[i].set(dx, 0, dz); } A[i].w = Math.min(.24, Math.hypot(A[i].w, d)); UC.uDk.value = 1; this.plates(); },
+    fix() { for (const a of UC.uDn.value) a.w = 0; UC.uDk.value = 0; UC.uSnB.value.set(0, 0, 0, .2); wsM.uniforms.uS.value.set(0, 0, 0); this.plates(); },
+    plates() { for (const [o, x, y, z] of [[pf, 0, .352, 1.999], [pr, 0, .642, -2.074]]) { o.position.set(x, y, z); UC.uDn.value.forEach((a, i) => { if (a.w > 0) { const k = 1 - smooth(0, .8, Math.hypot(x - a.x, (y - a.y) * .8, z - a.z)); o.position.addScaledVector(UC.uDd.value[i], a.w * k); } }); } },
     view(cock) { if (this.ck !== cock) { this.ck = cock; const inn = new Set(Object.values(MI)), out = new Set(Object.values(M)); for (const q of wheels) q.w.visible = !cock; // сначала рисуем то, что ближе к глазу: из салона обивку, снаружи кузов; закрытое ими видеокарта пропустит
         car.traverse(o => { if (!o.isMesh || o.material.transparent) return; const near = o.material === skinM || o.material === slv; if (inn.has(o.material) || near) o.renderOrder = cock ? (near ? -2 : -1) : 2; else if (out.has(o.material)) o.renderOrder = cock ? 2 : 0; }); }
       UC.uCock.value = cock ? 1 : 0; UC.uDash.value = cock ? 1 : .5; for (const [q, k, c] of glow) q.color.copy(c).multiplyScalar(k * .55); },

@@ -1,0 +1,19 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "drift": {
+      ".read": true,
+      ".indexOn": ["s"],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['n', 's', 't']) && (!data.exists() || newData.child('s').val() >= data.child('s').val())",
+        "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "s": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 5000000" },
+        "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 90" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
