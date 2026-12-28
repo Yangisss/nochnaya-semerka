@@ -150,6 +150,7 @@ class Road {
     return smooth(ROAD + .2, ROAD + 2, a) * (.75 + .16 * w) - smooth(ROAD + 2.2, ROAD + 5, a) * (.35 + .1 * w)
       + smooth(9, 40, a) * 2.2 + (a > 8 ? .22 * Math.sin(s * .4 + a * .7) : 0) - .03 * Math.min(1, a / 4) ;
   }
+  static tread(u, s) { return Road.prof(u, s) - .34 * smooth(ROAD + .35, ROAD + 1.6, Math.abs(u)); } // докуда проваливаются колёса: снег у обочины рыхлый
   find(x, z, hint) {
     let bi = 0, bd = 1e9; const c = Math.max(0, Math.round(hint / STEP));
     for (let i = Math.max(0, c - 12); i <= Math.min(this.x.length - 1, c + 12); i++) {
@@ -224,7 +225,7 @@ class World {
     U.uNoise.value = makeNoise(); U.uSnow.value = makeSnowTex(); this.spr = [31, 57, 93].map(spruceMesh); this.shots = spruceShots(R, this.spr, tex.spruce, tex.spruceN);
     this.materials(); this.chunks = [];
     const post = merge([[new THREE.BoxGeometry(.1, 1, .05), '#c9ced6', 0, M4(0, .5, 0)], [new THREE.BoxGeometry(.104, .16, .054), '#111', 0, M4(0, .82, 0)], [new THREE.BoxGeometry(.06, .1, .06), '#ff7a2a', .5, M4(0, .82, 0)]]);
-    const sign = new THREE.PlaneGeometry(1.5, .75), bb = new THREE.PlaneGeometry(1, 1), inst = (g, n, at) => { const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); for (const [k, w] of at) q.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * w), w)); q.instanceCount = 0; return q; };
+    const bb = new THREE.PlaneGeometry(1, 1), inst = (g, n, at) => { const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); for (const [k, w] of at) q.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * w), w)); q.instanceCount = 0; return q; };
     const lump = new THREE.IcosahedronGeometry(1, 2); { const p = lump.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .22 * Math.sin(x * 3.1 + y * 2.3) + .14 * Math.sin(z * 5.2 + x * 2.1) + .08 * Math.sin(y * 8 + z * 6); p.setXYZ(i, x * k, y * k * .8, z * k); } } const lumpG = this.weld(lump);
     const gr = new THREE.BufferGeometry(); { const P = [], T = [], I = []; for (let k = 0; k < 3; k++) { const a = k * 1.047, c = Math.cos(a) * .5, z = Math.sin(a) * .5, o = k * 4; P.push(-c, 0, -z, c, 0, z, c, 1, z, -c, 1, -z); T.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(o, o + 1, o + 2, o, o + 2, o + 3); } gr.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); gr.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); gr.setIndex(I); }
     const house = this.houseGeometry();
@@ -238,9 +239,8 @@ class World {
       c.near = this.spr.map(g => new THREE.Mesh(inst(g, 60, [['iP', 4], ['iV', 4], ['iR', 4]]), this.mTree)); c.far = new THREE.Mesh(inst(bb, 150, [['iP', 4], ['iV', 4], ['iR', 4]]), this.mFar); c.farN = new THREE.Mesh(inst(bb, 150, [['iP', 4], ['iV', 4], ['iR', 4]]), this.mFar);
       c.lumps = new THREE.Mesh(inst(lumpG, 170, [['iP', 4], ['iR', 4]]), this.mLump); c.grass = new THREE.Mesh(inst(gr, 46, [['iP', 4], ['iR', 4]]), this.mGrass);
       c.posts = new THREE.InstancedMesh(post, this.mSurf, 8);
-      c.signs = [0, 1, 2, 3].map(() => new THREE.Mesh(sign, this.mSign));
       c.house = new THREE.Mesh(house, this.mSurf);
-      for (const m of [c.ground, ...c.near, c.far, c.farN, c.lumps, c.grass, c.posts, c.house, ...c.signs]) { m.frustumCulled = false; c.g.add(m); }
+      for (const m of [c.ground, ...c.near, c.far, c.farN, c.lumps, c.grass, c.posts, c.house]) { m.frustumCulled = false; c.g.add(m); }
       c.sg = new THREE.Group(); c.sn = c.near.map(m => new THREE.Mesh(m.geometry, this.mTreeS)); const ps = new THREE.InstancedMesh(post, this.mSurfS, 8); ps.instanceMatrix = c.posts.instanceMatrix; for (const m of [...c.sn, ps]) { m.frustumCulled = false; c.sg.add(m); } c.sg.visible = false;
       this.scene.add(c.g); this.chunks.push(c);
     }
@@ -254,7 +254,7 @@ class World {
       g.bulb = b; g.traverse(o => o.frustumCulled = false); this.scene.add(g); return g;
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), this.mSky); sky.frustumCulled = false; sky.renderOrder = 5; this.sky = sky; this.headInit(); this.scene.add(sky);
-    this.makeTrails(); this.makePuffs(); this.makeSnow();
+    this.makeTrails(); this.makePuffs(); this.makeSnow(); this.makeProps(post); this.makeClods(); this.makeGrains();
     this.reset(seed);
   }
   weld(g) { const P = g.attributes.position, m = new Map(), v = [], ix = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(q => q.toFixed(3)).join(); if (!m.has(k)) { m.set(k, v.length / 3); v.push(P.getX(i), P.getY(i), P.getZ(i)); } ix.push(m.get(k)); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); q.setIndex(ix); q.computeVertexNormals(); return q; }
@@ -262,7 +262,7 @@ class World {
     this.tc = new Map();
     this.road = new Road(seed); this.seed = seed; for (const c of this.chunks) { c.idx = -1; c.ready = false; }
     this.trail.n = 0; this.trail.geo.attributes.aA.array.fill(0); this.trail.geo.attributes.aA.needsUpdate = true;
-    for (const p of this.puffs.list) p.life = 0;
+    for (const p of this.puffs.list) p.life = 0; for (const p of this.clods.list) p.on = 0; this.grains.life.fill(0); this.props.list.length = 0;
   }
   materials() {
     const common = 'varying vec3 vP,vN; ';
@@ -338,8 +338,8 @@ class World {
     this.mSurf = mat(SURF_VS, common + /* glsl */`varying vec4 vC;
       void main(){ vec3 n=normalize(vN); vec3 h=head(vP,n,.6); vec3 l=lamps(vP,n,.35)+h+tail(vP)+AMB;
         gl_FragColor=vec4(finish(vC.rgb*l+vC.rgb*(vC.a>.9?1.1:vC.a>.4?dot(h,vec3(2.)):0.),vP),1.); }`, {}, { side: THREE.DoubleSide });
-    this.mSign = mat(`varying vec3 vP,vN; varying vec2 vT; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*normal); vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      common + /* glsl */`varying vec2 vT; uniform sampler2D uTex; void main(){ vec3 c=gl_FrontFacing?texture2D(uTex,vT).rgb:vec3(.1); vec3 n=normalize(vN); gl_FragColor=vec4(finish(c*(lamps(vP,n,.6)+head(vP,n,.9)*1.1+AMB),vP),1.); }`,
+    this.mSign = mat(`varying vec3 vP,vN; varying vec2 vT; varying float vF; void main(){ vF=determinant(mat3(instanceMatrix)); vec4 p=instanceMatrix*vec4(position,1.),w=modelMatrix*p; vP=w.xyz; vN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal); vT=uv; gl_Position=projectionMatrix*modelViewMatrix*p; }`,
+      common + /* glsl */`varying vec2 vT; varying float vF; uniform sampler2D uTex; void main(){ vec3 c=gl_FrontFacing==(vF>0.)?texture2D(uTex,vT).rgb:vec3(.1); vec3 n=normalize(vN); gl_FragColor=vec4(finish(c*(lamps(vP,n,.6)+head(vP,n,.9)*1.1+AMB),vP),1.); }`,
       { uTex: { value: canvas(512, 256, (g, w, h) => { g.fillStyle = '#d9dde2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b3141c'; g.lineWidth = 62;
         for (const x of [70, 240, 410]) { g.beginPath(); g.moveTo(x - 50, -30); g.lineTo(x + 50, h / 2); g.lineTo(x - 50, h + 30); g.stroke(); } }) } }, { side: THREE.DoubleSide });
     this.mSky = mat(`varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
@@ -404,11 +404,15 @@ class World {
     c.posts.instanceMatrix.needsUpdate = true;
     const spots = [];
     for (const t of R.turns) if (t.R < 115 && t.e > s0 && t.s < s0 + CH) for (let f = .3; f < .85; f += 18 / (t.e - t.s)) { const s = lerp(t.s, t.e, f); if (s >= s0 && s < s0 + CH) spots.push([s, -t.dir]); }
-    c.signs.forEach((m, i) => {
-      m.visible = i < spots.length; if (!m.visible) return;
-      const [s, side] = spots[i], p = R.pos(s, side * (ROAD + 2.3)); m.position.set(p.x - o.x, p.y - o.y + .95, p.z - o.z);
-      m.rotation.y = p.h + Math.PI - side * .45; m.scale.x = side; // стрелки смотрят внутрь поворота
-    });
+    const T = this.props, add = (kind, s, u, yaw, sink = 0) => { const p = R.pos(s, u); T.list.push(T.body(kind, idx, p.x, p.y - Road.prof(u, s) + World.relief(u, s) - sink, p.z, yaw === null ? r() * 6.28 : p.h + yaw)); };
+    T.list = T.list.filter(b => (b.idx - idx) % this.chunks.length !== 0);
+    for (const [s, side] of spots.slice(0, 4)) { const u = side * (ROAD + 2.3), p = R.pos(s, u); T.list.push(T.body('sign', idx, p.x, p.y - .1, p.z, p.h + Math.PI - side * .45, side)); }
+    if (idx > 1) { // ремонт дороги: конусы и бочка у края; снеговики на бруствере
+      const g = rng(this.seed * 53 + idx * 389), sd = g() < .5 ? 1 : -1; if (g() < .22) { const a = s0 + 6 + g() * 26; for (let k = 0; k < 6; k++) add('cone', a + k * 3.2, sd * (4.35 - .45 * Math.sin((k + .5) / 6 * Math.PI)), null); add('barrel', a + 20.5, sd * 4.5, null); }
+      if (g() < .34) { const n = g() < .3 ? 2 : 1, a = s0 + 8 + g() * 46, sg = g() < .5 ? 1 : -1; for (let k = 0; k < n; k++) add('snowman', a + k * 1.7, sg * (ROAD + 1.15 + g() * .5), -sg * Math.PI / 2 + (g() - .5) * .8, .06); } }
+    // во что можно врезаться: столбики и стволы елей
+    c.obs = []; for (let i = 0; i < 8; i++) { const p = R.pos(s0 + (i >> 1) * 16 + 4, (i % 2 ? 1 : -1) * (ROAD + 1.1)); c.obs.push({ kind: 'post', c, i, x: p.x, y: 0, z: p.z, r: .07, m: 5, hold: 130 }); }
+    for (const t of W.t) if (Math.abs(t.u) < 14) { const p = R.pos(t.s, t.u); c.obs.push({ kind: 'tree', t, x: p.x, gy: p.y, y: 0, z: p.z, r: .07 + t.h * .013, m: t.h > 4.5 ? 0 : 40, hold: t.h > 4.5 ? 0 : 900 }); }
     c.ready = true;
   }
   headInit() { const w = 2048, h = 560; this.hrt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); this.hs = new THREE.Scene(); for (const c of this.chunks) this.hs.add(c.sg); const q = this.hc = new THREE.PerspectiveCamera(); q.projectionMatrix.makePerspective(-1.35 * .8, 1.35 * .8, .36 * .8, -.36 * .8, .8, 110); q.projectionMatrixInverse.copy(q.projectionMatrix).invert(); }
@@ -442,7 +446,7 @@ class World {
       const g = this.poles[i], d = g.sL - s, k = smooth(260, 170, d) * smooth(-165, -110, d);
       U.uLP.value[i].set(g.lamp.x, g.lamp.y, g.lamp.z, g.L.w * k); U.uLC.value[i].fromArray(g.L.c);
     }
-    this.updatePuffs(dt);
+    this.updatePuffs(dt); this.updateProps(dt); this.updateClods(dt); this.updateGrains(dt); this.ambient(dt);
   }
   seen(c) { this.sp.center.copy(c.mid); return this.fr.intersectsSphere(this.sp); }
   cull(cam) { this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const k of this.chunks) k.g.visible = !!k.ready && this.seen(k); } // куски дороги вне кадра не рисуются
@@ -471,9 +475,99 @@ class World {
     }
     T.last[w] = { e, a, x, z, v: L ? ((L.v || 0) + Math.hypot(L.x - x, L.z - z)) % 1000 : 0 };
   }
+  // ---------- Предметы: стоят, пока их не собьют, потом летят, кувыркаются и ложатся в снег ----------
+  makeProps(post) {
+    const cyl = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n), sph = (r, y) => [new THREE.SphereGeometry(r, 18, 12), '#cfd8e6', 0, M4(0, y, 0)], ico = new THREE.IcosahedronGeometry(1, 3); { const p = ico.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .05 * Math.sin(x * 5 + y * 3) + .04 * Math.sin(z * 7 + x * 4); p.setXYZ(i, x * k, y * k, z * k); } } const rnd = this.weld(ico), K = {
+      post: { g: post, m: 5, r: .07, h: 1, pts: [[0, 0, 0], [0, 1, 0]], k: .09 },
+      sign: { g: merge([[new THREE.BoxGeometry(.06, 1.75, .05), '#7d838c', 0, M4(-.5, .85, -.03)], [new THREE.BoxGeometry(.06, 1.75, .05), '#7d838c', 0, M4(.5, .85, -.03)], [new THREE.BoxGeometry(1.52, .77, .02), '#4a4f57', 0, M4(0, 1.35, -.012)]]), m: 19, r: .62, h: 1.7, hold: 420, pts: [[-.75, 1.73, 0], [.75, 1.73, 0], [-.5, 0, 0], [.5, 0, 0]], k: .40 },
+      cone: { g: merge([[new THREE.BoxGeometry(.40, .035, .40), '#d8430c', .5, M4(0, .018, 0)], [cyl(.105, .150, .17), '#e2480d', .5, M4(0, .12, 0)], [cyl(.075, .105, .13), '#e8ebf0', .5, M4(0, .27, 0)], [cyl(.048, .075, .12), '#e2480d', .5, M4(0, .395, 0)], [cyl(.022, .048, .15), '#e8ebf0', .5, M4(0, .53, 0)]]), m: 3.2, r: .19, h: .6, pts: [[-.2, 0, -.2], [.2, 0, -.2], [-.2, 0, .2], [.2, 0, .2], [0, .6, 0]], k: .045, c: .16 },
+      barrel: { g: merge([[cyl(.29, .29, .30, 20), '#c23a10', 0, M4(0, .15, 0)], [cyl(.292, .292, .28, 20), '#dfe3ea', .5, M4(0, .44, 0)], [cyl(.29, .29, .30, 20), '#c23a10', 0, M4(0, .73, 0)], [cyl(.305, .305, .03, 20), '#8c2a0d', 0, M4(0, .3, 0)], [cyl(.305, .305, .03, 20), '#8c2a0d', 0, M4(0, .58, 0)], [cyl(.24, .28, .05, 20), '#cfd8e6', 0, M4(0, .90, 0)]]), m: 26, r: .30, h: .88, pts: [0, 1, 2, 3].flatMap(i => [[.29 * Math.cos(i * 1.571), 0, .29 * Math.sin(i * 1.571)], [.29 * Math.cos(i * 1.571), .88, .29 * Math.sin(i * 1.571)]]), k: .12, c: .44 },
+      snowman: { g: merge([sph(.44, .36), sph(.32, .94), sph(.225, 1.38), [new THREE.ConeGeometry(.035, .24, 8), '#e8641a', 0, M4(0, 1.37, .31, Math.PI / 2)], ...[-1, 1].map(s => [new THREE.SphereGeometry(.026, 8, 6), '#0b0b0d', 0, M4(s * .08, 1.45, .195)]), ...[0, 1, 2].map(i => [new THREE.SphereGeometry(.026, 8, 6), '#0b0b0d', 0, M4(0, .84 + i * .11, .30)]), ...[-1, 1].map(s => [cyl(.010, .018, .62, 6), '#3a2a1c', 0, M4(s * .52, 1.12, 0, 0, 0, -s * 1.05)]), [cyl(.17, .135, .20, 16), '#7c1f28', 0, M4(0, 1.64, 0)]]), m: 48, r: .40, h: 1.7, pts: [[0, 0, 0]], k: .2 },
+      ball: { g: rnd, snow: 1, m: 16, r: .3, h: .3, pts: [[0, 0, 0]], k: .4, round: 1 },
+      bucket: { g: merge([[cyl(.17, .135, .20, 16), '#7c1f28', 0, M4(0, .10, 0)]]), m: 1.2, r: .16, h: .2, pts: [[.15, 0, 0], [-.15, 0, 0], [0, .2, .17], [0, .2, -.17], [0, 0, .15], [0, 0, -.15]], k: .02, c: .1 } };
+    const G = new THREE.Group(), GS = new THREE.Group(); G.matrixAutoUpdate = GS.matrixAutoUpdate = false; this.scene.add(G); this.hs.add(GS);
+    for (const n in K) { const q = K[n], N = 64; q.n = n; q.k = q.k || .1; q.c = q.c || q.h / 2; if (q.round) q.c = 0; q.me = [new THREE.InstancedMesh(q.g, q.snow ? this.mClod(true) : this.mSurf, N)]; if (n === 'sign') { const b = new THREE.PlaneGeometry(1.5, .75); b.translate(0, 1.35, .002); q.me.push(new THREE.InstancedMesh(b, this.mSign, N)); q.me[1].instanceMatrix = q.me[0].instanceMatrix; }
+      for (const m of q.me) { m.frustumCulled = false; m.count = 0; G.add(m); } const s = new THREE.InstancedMesh(q.g, this.mSurfS, N); s.instanceMatrix = q.me[0].instanceMatrix; s.frustumCulled = false; GS.add(s); q.s = s; }
+    const V = () => new THREE.Vector3(); this.props = { K, G, GS, list: [], o: V(), t: [V(), V(), V(), V(), V()], q: new THREE.Quaternion(), M: new THREE.Matrix4(), sc: V(), up: new THREE.Vector3(0, 1, 0),
+      body: (kind, idx, x, y, z, yaw, flip = 1, size = 1) => { const k = K[kind]; return { kind, k, idx, x, y: 0, z, gy: y, r: k.r * size, m: k.m, hold: k.hold || 0, flip, size, p: new THREE.Vector3(x, y, z), v: V(), w: V(), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), act: 0, vx: 0, vz: 0 }; } };
+  }
+  near(x, z, s, out) { // всё твёрдое рядом с машиной
+    out.length = 0; const c0 = Math.floor(s / CH), D = 180; for (const c of this.chunks) if (c.ready && c.obs && Math.abs(c.idx - c0) < 2) for (const o of c.obs) if (!o.off && (o.x - x) ** 2 + (o.z - z) ** 2 < D) out.push(o);
+    for (const b of this.props.list) if (!b.off && (b.x - x) ** 2 + (b.z - z) ** 2 < D) out.push(b);
+    for (const g of this.poles) { const p = g.position; if ((p.x - x) ** 2 + (p.z - z) ** 2 < D) out.push(g.ob = Object.assign(g.ob || { kind: 'pole', y: 0, r: .15, m: 0 }, { x: p.x, z: p.z, g })); } return out; }
+  snowY(x, z, s) { const q = this.road.find(x, z, s); return this.road.y(q.s) + World.relief(q.u, q.s); }
+  knock(o, ix, iz, wy, side) { // предмет сбили: ix, iz — скорость, которую он получил
+    let b = o; const v = Math.hypot(ix, iz), T = this.props;
+    if (o.kind === 'post' && o.c) { const m = T.M; o.c.posts.getMatrixAt(o.i, m); const e = o.c.g.position, y = m.elements[13] + e.y; m.elements[0] = m.elements[5] = m.elements[10] = m.elements[2] = m.elements[8] = 0; o.c.posts.setMatrixAt(o.i, m); o.c.posts.instanceMatrix.needsUpdate = true; b = T.body('post', o.c.idx, o.x, y, o.z, 0); T.list.push(b); }
+    if (o.kind === 'snowman') { T.list.splice(T.list.indexOf(o), 1); const y = o.p.y; [[.36, .40], [.94, .30], [1.38, .215]].forEach(([h, r], i) => { const e = T.body('ball', o.idx, o.x, y + h, o.z, Math.random() * 6, 1, r); e.v.set(ix * (.75 + .25 * i) + (Math.random() - .5) * 2, 1.2 + v * .16 * (1 + i * .4), iz * (.75 + .25 * i) + (Math.random() - .5) * 2); e.w.set(iz * 2, 0, -ix * 2); e.act = 9; e.m = 14 - i * 4; T.list.push(e); });
+      const e = T.body('bucket', o.idx, o.x, y + 1.6, o.z, 0); e.v.set(ix * .8, 3 + v * .25, iz * .8); e.w.set(5, 2, -7); e.act = 9; T.list.push(e); this.burst(o.x, y + .8, o.z, ix * .7, 1.6, iz * .7, 26, 1.1); return; }
+    const low = b.k.c + .12; b.act = 9; b.off = 0; b.v.set(ix, .8 + v * .20 * (.6 + Math.random() * .6), iz); b.w.set(iz * low * 1.6 + (Math.random() - .5) * 3, wy + side * 3, -ix * low * 1.6 + (Math.random() - .5) * 3); if (T.list.length > 150) T.list.splice(T.list.findIndex(e => e.kind === 'ball' || e.kind === 'post'), 1);
+  }
+  updateProps(dt) {
+    const T = this.props, [a, r, f, u, t] = T.t; const st = Math.min(4, Math.ceil(dt * 200)), h = dt / Math.max(1, st);
+    for (const b of T.list) if (b.act > 0 && dt > 0) {
+      const K = b.k, I = K.k * K.m; b.act -= dt; let rest = true; for (let i = 0; i < st; i++) {
+        b.v.y -= 9.81 * h; b.v.multiplyScalar(1 - .12 * h); b.w.multiplyScalar(1 - .5 * h); b.p.addScaledVector(b.v, h); { const w = b.w, l = w.length(); if (l > 28) w.multiplyScalar(28 / l); if (l > 1e-4) { T.q.setFromAxisAngle(a.copy(w).divideScalar(l), l * h); b.q.premultiply(T.q).normalize(); } }
+        const gy = b.gs = i && b.gs !== undefined ? b.gs : this.snowY(b.p.x, b.p.z, this.s);
+        for (const q of K.pts) { // точки опоры: каждая упирается в снег отдельно, поэтому предмет честно кувыркается
+          r.set(q[0], q[1] - K.c, q[2]).multiplyScalar(K.round ? 0 : 1).applyQuaternion(b.q); const py = b.p.y + K.c * (K.round ? 0 : 1) + r.y - (K.round ? b.size * .8 : 0), d = gy - .02 - py; if (d <= 0) continue; if (K.round) r.y = -b.size * .8;
+          u.crossVectors(b.w, r).add(b.v); const im = 1 / K.m, rr = r.x * r.x + r.z * r.z; if (u.y < 0) { const J = -u.y * (u.y < -1.5 ? 1.28 : 1) / (im + rr / I) / 1; f.set(0, J, 0); const vt = Math.hypot(u.x, u.z), Jt = Math.min(.42 * J, vt / (im + (r.y * r.y) / I)); if (vt > 1e-4) { f.x = -u.x / vt * Jt; f.z = -u.z / vt * Jt; } b.v.addScaledVector(f, im); b.w.addScaledVector(t.crossVectors(r, f), 1 / I); if (J * im > 1.6 && Math.random() < .4) this.puff(b.p.x, gy + .1, b.p.z, b.v.x * .3, .7, b.v.z * .3, .35, .22, .8); }
+          b.p.y += d * .35; }
+      }
+      const c = b.v.length() + b.w.length() * .15; if (c < .35) { if ((b.still = (b.still || 0) + dt) > .4) b.act = 0; } else b.still = 0; if (b.act <= 0) { b.v.set(0, 0, 0); b.w.set(0, 0, 0); }
+      b.x = b.p.x; b.z = b.p.z; b.y = Math.max(0, b.p.y - (b.gs || b.p.y)); b.vx = b.v.x; b.vz = b.v.z; b.hold = 0; b.gy = b.p.y; if (b.k.h > .5 && b.r < .3) b.r = .3;
+    }
+    const o = T.o, L = T.list[0]; const c = this.chunks.find(e => e.ready && e.idx === Math.floor(this.s / CH)); if (c) o.copy(c.g.position); T.G.matrix.makeTranslation(o.x, o.y, o.z); T.GS.matrix.copy(T.G.matrix); T.G.updateMatrixWorld(true); T.GS.updateMatrixWorld(true);
+    for (const n in T.K) T.K[n].me[0].count = 0;
+    for (const b of T.list) { const m = b.k.me[0]; if (m.count >= 64 || Math.abs(b.p.x - o.x) + Math.abs(b.p.z - o.z) > 420) continue; a.set(0, b.k.round ? 0 : b.k.c, 0); r.copy(a).applyQuaternion(b.q); T.M.compose(u.set(b.p.x - o.x + a.x - r.x, b.p.y - o.y + a.y - r.y, b.p.z - o.z + a.z - r.z), b.q, T.sc.set(b.kind === 'sign' ? b.flip : b.size, b.size, b.size)); m.setMatrixAt(m.count++, T.M); }
+    for (const n in T.K) { const q = T.K[n], m = q.me[0]; for (const e of q.me) e.count = m.count; q.s.count = m.count; m.instanceMatrix.needsUpdate = true; }
+  }
+  // ---------- Комья снега: вылетают из сугроба, падают и остаются лежать ----------
+  mClod(inst) { return mat((inst ? '' : 'attribute vec4 iP,iR; ') + 'varying vec3 vP,vN,vL; void main(){ ' + (inst ? 'vec4 p=instanceMatrix*vec4(position,1.); vN=normalize(mat3(instanceMatrix)*normal);' : 'float c=cos(iR.x),s=sin(iR.x),d=cos(iR.y),e=sin(iR.y); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,d,e,0.,-e,d); vec4 p=vec4(M*(position*vec3(1.,iR.z,1.))*iP.w+iP.xyz,1.); vN=M*(normal/vec3(1.,iR.z,1.));') + ' vL=position; vP=(modelMatrix*p).xyz; gl_Position=projectionMatrix*modelViewMatrix*p; }',
+    'varying vec3 vP,vN,vL; uniform sampler2D uSnow; void main(){ vec4 t=texture2D(uSnow,vL.xy*.35+vL.z*.21); vec3 n=normalize(normalize(vN)+vec3(t.g-.5,0.,t.b-.5)*1.2); vec3 l=lamps(vP,n,.65)+head(vP,n,.6)+tail(vP)+AMB*2.6; gl_FragColor=vec4(finish(vec3(.80,.85,.93)*(.50+.55*t.r)*l,vP),1.); }'); }
+  makeClods() {
+    const n = 260, g = new THREE.InstancedBufferGeometry(), ico = new THREE.IcosahedronGeometry(1, 1), p = ico.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .26 * Math.sin(x * 3.7 + y * 2.9) + .18 * Math.sin(z * 5.1 + x * 2.3); p.setXYZ(i, x * k, y * k, z * k); } const w = this.weld(ico); g.index = w.index; g.setAttribute('position', w.attributes.position); g.setAttribute('normal', w.attributes.normal);
+    for (const k of ['iP', 'iR']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } const m = new THREE.Mesh(g, this.mClod()); m.frustumCulled = false; m.matrixAutoUpdate = false; this.scene.add(m); this.clods = { g, m, i: 0, live: 0, list: Array.from({ length: n }, () => ({ on: 0 })) };
+  }
+  clod(x, y, z, vx, vy, vz, r) { const C = this.clods; Object.assign(C.list[C.i++ % C.list.length], { on: 1, x, y, z, vx, vy, vz, r, a: Math.random() * 6, b: Math.random() * 6, wa: (Math.random() - .5) * 14, k: .6 + Math.random() * .5 }); C.live = 3; }
+  updateClods(dt) {
+    const C = this.clods; if (C.live <= 0 && C.at === this.props.o.x) return; C.live -= dt; C.at = this.props.o.x; const o = this.props.o, P = C.g.attributes.iP, R = C.g.attributes.iR; C.m.matrix.makeTranslation(o.x, o.y, o.z); C.m.updateMatrixWorld(true);
+    C.list.forEach((p, i) => { if (!p.on) { P.setXYZW(i, 0, -99, 0, 0); return; } if (p.on === 1 && dt > 0) { C.live = Math.max(C.live, .5); p.vy -= 9.81 * dt; const k = 1 - .25 * dt; p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.b += p.wa * dt; if (p.vy < 0) { const g = this.snowY(p.x, p.z, this.s); if (p.y < g + p.r * .3) { p.y = g + p.r * .25; if (p.vy < -2.2 && p.r > .035) { p.vy *= -.22; p.vx *= .5; p.vz *= .5; p.r *= .86; } else if (Math.hypot(p.vx, p.vz) > .8) { p.vy = 0; const q = Math.exp(-dt * 5); p.vx *= q; p.vz *= q; } else p.on = 2; } } }
+      P.setXYZW(i, p.x - o.x, p.y - o.y, p.z - o.z, p.r); R.setXYZW(i, p.a, p.b, p.k, 0); }); P.needsUpdate = R.needsUpdate = true;
+  }
+  // снежный взрыв: пыль, крупа и комья разом
+  burst(x, y, z, vx, vy, vz, n, size = 1) {
+    const R = () => Math.random() - .5, v = Math.hypot(vx, vz); for (let i = 0; i < n * 1.6; i++) { const k = .35 + Math.random() * .9; this.clod(x + R() * size, y + Math.random() * .3, z + R() * size, vx * k + R() * (2 + v * .4), (vy + v * .13) * (.4 + Math.random()), vz * k + R() * (2 + v * .4), .012 + Math.random() ** 4 * .075 * size); }
+    for (let i = 0; i < n * .55; i++) { const k = .2 + Math.random() * .6; this.puff(x + R() * size, y + Math.random() * .5, z + R() * size, vx * k + R() * 2.4, (vy + v * .13) * (.3 + Math.random() * .8), vz * k + R() * 2.4, .5 + Math.random() * .9 * size, .26 + Math.random() * .22, 1.1 + Math.random() * 1.9); }
+    for (let i = 0; i < n * 7; i++) { const k = .3 + Math.random() * 1.1; this.grain(x + R() * size, y + Math.random() * .4, z + R() * size, vx * k + R() * (3 + v * .5), (vy + v * .25) * (.2 + Math.random() * 1.1), vz * k + R() * (3 + v * .5)); }
+  }
+  // ---------- Снежная крупа: мелкие искры, которые летят по баллистике и сверкают в свете ----------
+  makeGrains() {
+    const n = 1500, g = new THREE.BufferGeometry(); for (const [k, c] of [['position', 3], ['aS', 2]]) { const a = new THREE.BufferAttribute(new Float32Array(n * c), c); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
+    const m = mat(LIGHT + /* glsl */`attribute vec2 aS; varying vec3 vL; varying float vA; uniform float uPx; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; float px=aS.x*uPx/max(-mv.z,.1); gl_PointSize=clamp(px,1.3,16.); vA=aS.y*min(1.,px/1.3)*smoothstep(.35,.9,-mv.z); vec3 w=(modelMatrix*vec4(position,1.)).xyz; vL=lamps(w,vec3(0.,1.,0.),1.4)*1.3+head(w,vec3(0.,1.,0.),1.8)*.9+tail(w)+AMB; }`,
+      'varying vec3 vL; varying float vA; void main(){ if(behind(gl_FragCoord)<0.) discard; vec2 p=gl_PointCoord-.5; gl_FragColor=vec4(vL*1.25,vA*smoothstep(.5,.2,length(p))); }', { uPx: { value: 800 } }, { transparent: true, depthWrite: false });
+    const p = new THREE.Points(g, m); p.frustumCulled = false; p.matrixAutoUpdate = false; p.renderOrder = 3; this.fx.add(p); this.grains = { g, m, p, n, i: 0, life: new Float32Array(n), d: new Float32Array(n * 7), alive: 0 };
+  }
+  grain(x, y, z, vx, vy, vz, r = .010 + Math.random() ** 2 * .022, life = .7 + Math.random() * 1.1) { const G = this.grains, i = G.i++ % G.n; G.life[i] = life; G.d.set([x - this.props.o.x, y - this.props.o.y, z - this.props.o.z, vx, vy, vz, r], i * 7); G.alive = 1; }
+  updateGrains(dt) {
+    const G = this.grains, o = this.props.o; if (G.ox !== o.x || G.oz !== o.z) { if (G.ox !== undefined) for (let i = 0; i < G.n; i++) { G.d[i * 7] += G.ox - o.x; G.d[i * 7 + 1] += G.oy - o.y; G.d[i * 7 + 2] += G.oz - o.z; } G.ox = o.x; G.oy = o.y; G.oz = o.z; G.p.matrix.makeTranslation(o.x, o.y, o.z); G.p.updateMatrixWorld(true); }
+    if (!G.alive) return; const P = G.g.attributes.position, S = G.g.attributes.aS, d = G.d, q = Math.exp(-dt * 1.3); let al = 0; for (let i = 0; i < G.n; i++) { if (G.life[i] <= 0) { S.array[i * 2 + 1] = 0; continue; } al = 1; G.life[i] -= dt; const k = i * 7; d[k + 3] *= q; d[k + 5] *= q; d[k + 4] = d[k + 4] * q - 7.5 * dt; d[k] += d[k + 3] * dt; d[k + 1] += d[k + 4] * dt; d[k + 2] += d[k + 5] * dt; P.array[i * 3] = d[k]; P.array[i * 3 + 1] = d[k + 1]; P.array[i * 3 + 2] = d[k + 2]; S.array[i * 2] = d[k + 6]; S.array[i * 2 + 1] = Math.min(1, G.life[i] * 2.5); } G.alive = al; P.needsUpdate = S.needsUpdate = true;
+  }
+  // снег осыпается с ели: от удара или сам по себе
+  dump(t, x, gy, z, k) { const h = t.h, n = Math.round(6 + 16 * k); for (let i = 0; i < n; i++) { const f = .15 + Math.random() * .7, R = h * .20 * (1 - f) + .2, a = Math.random() * 6.28, d = R * (.3 + Math.random() * .7); this.puff(x + Math.cos(a) * d, gy + f * h, z + Math.sin(a) * d, (Math.random() - .5) * .6, -.6 - Math.random() * 1.6, (Math.random() - .5) * .6, .35 + Math.random() * .6, .22 + .22 * k, 1.6 + Math.random() * 1.8); if (k > .4 && i % 2) this.clod(x + Math.cos(a) * d, gy + f * h * .8, z + Math.sin(a) * d, (Math.random() - .5), -.5, (Math.random() - .5), .03 + Math.random() * .07); for (let j = 0; j < 5; j++) this.grain(x + Math.cos(a) * d, gy + f * h - j * .15, z + Math.sin(a) * d, Math.random() - .5, -Math.random(), Math.random() - .5, undefined, 2.2); } }
+  ambient(dt) { if (!(dt > 0)) return; if ((this.amb = (this.amb === undefined ? 2 : this.amb) - dt) > 0) return; this.amb = 1.8 + Math.random() * 4.5; const L = []; for (const c of this.chunks) if (c.ready && c.obs) for (const o of c.obs) if (o.kind === 'tree' && o.t.s > this.s + 8 && o.t.s < this.s + 55) L.push(o); if (L.length) { const o = L[Math.random() * L.length | 0]; this.dump(o.t, o.x, o.gy, o.z, .25); } }
+  // колея: кузов и колёса продавливают бруствер, выдавленный снег ложится валиком по краям
+  carve(s, u, rel, x, z) {
+    const tn = Math.tan(clamp(rel, -1.2, 1.2)), hw = Math.min(1.9, .86 / Math.max(.4, Math.cos(rel))), len = 2.0 * Math.abs(Math.cos(rel)) + .8 * Math.abs(Math.sin(rel)), XS = World.XS, nx = XS.length; let any = 0;
+    for (const c of this.chunks) { if (!c.ready) continue; const s0 = c.idx * CH, a0 = Math.max(0, Math.ceil(s - len - s0)), a1 = Math.min(CH, Math.floor(s + len - s0)); if (a0 > a1) continue; const g = c.ground.geometry.attributes, P = g.position.array, N = g.normal.array, oy = c.g.position.y; let ch = 0;
+      for (let a = a0; a <= a1; a++) { const S = s0 + a, uc = u + (S - s) * tn, y0 = this.road.y(S) - oy; for (let b = 0; b < nx; b++) { const U_ = XS[b], d = Math.abs(U_ - uc); if (Math.abs(U_) < ROAD + .15 || d > hw + .5) continue; const k = (a * nx + b) * 3 + 1; if (d <= hw) { const y = y0 + Road.tread(U_, S) - .03 + .05 * Math.sin(S * 5.1 + U_ * 9.); if (P[k] > y + .01) { P[k] = y; ch = 1; } } else { const y = y0 + World.relief(U_, S) + .11 + .05 * Math.sin(S * 3.7 + U_ * 5.); if (P[k] < y && P[k] > y - .2) { P[k] = y; ch = 1; } } } }
+      if (!ch) continue; any = 1; for (let a = Math.max(0, a0 - 1); a <= Math.min(CH, a1 + 1); a++) for (let b = 1; b < nx - 1; b++) { if (Math.abs(XS[b]) < ROAD - .2) continue; const k = a * nx + b, l = (k - 1) * 3, r = (k + 1) * 3, d = Math.max(0, a - 1) * nx * 3 + b * 3, e = Math.min(CH, a + 1) * nx * 3 + b * 3, ax = P[r] - P[l], ay = P[r + 1] - P[l + 1], az = P[r + 2] - P[l + 2], bx = P[e] - P[d], by = P[e + 1] - P[d + 1], bz = P[e + 2] - P[d + 2]; let X = by * az - bz * ay, Y = bz * ax - bx * az, Z = bx * ay - by * ax; const q = (Y < 0 ? -1 : 1) / (Math.hypot(X, Y, Z) || 1); N[k * 3] = X * q; N[k * 3 + 1] = Y * q; N[k * 3 + 2] = Z * q; }
+      g.position.needsUpdate = g.normal.needsUpdate = true; const L = c.lumps.geometry.attributes.iP, o = c.g.position; let lc = 0; for (let i = 0; i < 170; i++) if (L.getW(i) > 0 && (L.getX(i) + o.x - x) ** 2 + (L.getZ(i) + o.z - z) ** 2 < 2.4) { L.setW(i, 0); lc = 1; } if (lc) L.needsUpdate = true; }
+    return any;
+  }
   // ---------- Снежная пыль ----------
   makePuffs() {
-    const n = 320, geo = new THREE.BufferGeometry();
+    const n = 560, geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     const tex = canvas(128, 128, (g) => { const r = rng(3); for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = r() * 34, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, R = 12 + r() * 18, k = g.createRadialGradient(x, y, 0, x, y, R); k.addColorStop(0, 'rgba(255,255,255,.17)'); k.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); } });
     const m = mat(LIGHT + /* glsl */`attribute vec3 aS; varying vec3 vL; varying vec2 vA; uniform float uPx;
@@ -517,7 +611,7 @@ class World {
     const m = new THREE.Mesh(g, this.mSnow); m.frustumCulled = false; this.snowScene.add(m); this.snowGeo = g; this.drift = new THREE.Vector3();
   }
   updateSnow(cam, camVel, dt) {
-    const u = this.mSnow.uniforms, wind = [-1.1, -1.7, -.5], B = u.uBox.value, D = this.drift;
+    const u = this.mSnow.uniforms, g = Math.max(0, Math.sin(U.uTime.value * .21) * .6 + Math.sin(U.uTime.value * .083 + 2) * .7), wind = [-1.1 - 2.6 * g, -1.7 - .4 * g, -.5 - 1.2 * g], B = u.uBox.value, D = this.drift;
     D.x += wind[0] * dt; D.y += wind[1] * dt; D.z += wind[2] * dt;
     const md = (v, b) => ((v % b) + b) % b;
     u.uOff.value.set(md(D.x - cam.x + B.x / 2, B.x), md(D.y - cam.y + B.y / 2, B.y), md(D.z - cam.z + B.z / 2, B.z));
