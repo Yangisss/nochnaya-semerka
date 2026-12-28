@@ -216,7 +216,7 @@ void main(){ vec4 p=vec4(position,1.); vec3 n=normal;
 #ifdef USE_INSTANCING
  p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
 #endif
- vec4 w=modelMatrix*p; vP=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=aCol; gl_Position=projectionMatrix*viewMatrix*w; }`;
+ vec4 w=modelMatrix*p; vP=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=aCol; gl_Position=projectionMatrix*modelViewMatrix*p; }`;
 
 class World {
   constructor(seed, R, tex) {
@@ -267,7 +267,7 @@ class World {
   materials() {
     const common = 'varying vec3 vP,vN; ';
     this.groundMat = sh => mat(/* glsl */`attribute vec2 aUS; varying vec3 vP,vN; varying vec2 vU;
-      void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normal; vU=aUS; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normal; vU=aUS; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       common + /* glsl */`varying vec2 vU; uniform sampler2D uNoise,uSnow,uSh; uniform samplerCube uEnv; uniform mat4 uCarInv; uniform float uL0,uB0,uS0,uEnvO;
       float bx(vec3 o,vec3 d,vec3 c,vec3 h){ vec3 a=(c-h-o)/d,b=(c+h-o)/d,mn=min(a,b),mx=max(a,b); float t0=max(max(mn.x,mn.y),mn.z),t1=min(min(mx.x,mx.y),mx.z); return smoothstep(-.05,.35,t1-max(t0,0.)); }
       void main(){
@@ -308,7 +308,7 @@ class World {
     const IV_ = 'attribute vec4 iP,iV,iR; ';
     this.mTree = mat(IV_ + /* glsl */`attribute vec3 aT,aB; attribute float aO; varying vec3 vP,T,B; varying vec2 vT; varying vec4 vV; varying float vK,vO,vB0,vH; uniform float uTime;
       void main(){ float c=cos(iR.x),s=sin(iR.x); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=M*(position*vec3(iR.y,1.,iR.y))*iP.w; float sw=position.y*position.y; p.xz+=vec2(sin(uTime*1.1+iP.x),cos(uTime*.9+iP.z))*.055*sw+sin(uTime*2.7+position.x*40.+iP.z)*.006*length(position.xz)*iP.w;
-      vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; T=M*aT; B=M*aB; vT=uv; vV=iV; vB0=iR.w; vK=iR.z; vO=aO; vH=position.y; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; T=M*aT; B=M*aB; vT=uv; vV=iV; vB0=iR.w; vK=iR.z; vO=aO; vH=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(p+iP.xyz,1.); }`,
       TL + /* glsl */`varying vec3 vP,T,B; varying vec2 vT; varying float vK,vO; uniform sampler2D uTree,uTreeN,uNoise;
       void main(){ bool bark=vT.x>1.5; vec4 t; vec3 q;
         if(bark){ float k=texture2D(uNoise,vT*vec2(3.,.7)).r,sn=smoothstep(.62,.72,texture2D(uNoise,vT*vec2(1.3,.35)+.3).r); t=vec4(mix(vec3(.060,.042,.032)*(.4+1.3*k),vec3(.7,.74,.8),sn*.8),1.); q=vec3((k-.5)*1.2,0.,1.); }
@@ -327,7 +327,7 @@ class World {
       void main(){ vec4 t=texture2D(uImp,vT); if(t.a<.12) discard; vec3 c=t.rgb/max(t.a,.05); c*=c; vec3 q=texture2D(uImpN,vT).xyz/max(t.a,.05)*2.-1.; q.x*=vF; vec3 n=normalize(vec3(vD.z,0.,-vD.x)*q.x+vec3(0.,1.,0.)*q.y+vD*max(q.z,.1)); float snow=smoothstep(.12,.40,c.b);
         vec3 l=tl(vP,n,mix(.5,.3,snow))+head(vP,n,.6)*.9+tail(vP)+AMB*(.7+.6*n.y); gl_FragColor=vec4(finish(c*mix(vec3(vK*2.1,2.05,1.9),vec3(.86),snow)*l,vP),clamp((t.a-.36)/max(fwidth(t.a),.001)+.5,0.,1.)); }`,
       { uImp: { value: this.shots[0] }, uImpN: { value: this.shots[1] } }, { alphaToCoverage: true });
-    this.mLump = mat('attribute vec4 iP,iR; ' + /* glsl */`varying vec3 vP,vN,vL; void main(){ float c=cos(iR.x),s=sin(iR.x); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=M*(position*vec3(iR.y,iR.z,1.))*iP.w; vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; vL=vec3(position.xz*iP.w*2.+iP.xz,position.y); vN=M*(normal/vec3(iR.y,iR.z,1.)); gl_Position=projectionMatrix*viewMatrix*w; }`,
+    this.mLump = mat('attribute vec4 iP,iR; ' + /* glsl */`varying vec3 vP,vN,vL; void main(){ float c=cos(iR.x),s=sin(iR.x); mat3 M=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=M*(position*vec3(iR.y,iR.z,1.))*iP.w; vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; vL=vec3(position.xz*iP.w*2.+iP.xz,position.y); vN=M*(normal/vec3(iR.y,iR.z,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(p+iP.xyz,1.); }`,
       common + /* glsl */`varying vec3 vL; uniform sampler2D uSnow; void main(){ vec4 t=texture2D(uSnow,vL.xy*.9+vL.z*.2); vec3 n=normalize(normalize(vN)+vec3(t.g-.5,0.,t.b-.5)*1.1); vec3 l=lamps(vP,n,.16)+head(vP,n,.38)+tail(vP)+AMB*1.5; gl_FragColor=vec4(finish(vec3(.80,.85,.93)*(.52+.52*t.r)*mix(.72,1.,smoothstep(-.1,.4,vL.z))*l,vP),1.); }`);
     this.mGrass = mat('attribute vec4 iP,iR; ' + /* glsl */`varying vec3 vP; varying vec2 vT; uniform float uTime; void main(){ float c=cos(iR.x),s=sin(iR.x); vec3 p=mat3(c,0.,-s,0.,1.,0.,s,0.,c)*position*vec3(1.,iR.y,1.)*iP.w; p.xz+=sin(uTime*2.3+iP.x*3.+position.y)*.035*position.y*position.y; vec4 w=modelMatrix*vec4(p+iP.xyz,1.); vP=w.xyz; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`,
       /* glsl */`varying vec3 vP; varying vec2 vT; uniform sampler2D uG; void main(){ vec4 t=texture2D(uG,vT); float w=fwidth(vT.x)*512.; t.a*=1.+max(0.,w-1.)*.5; if(t.a<.15) discard; vec3 n=vec3(0.,1.,0.); gl_FragColor=vec4(finish(t.rgb*(lamps(vP,n,.8)+head(vP,normalize(uHP-vP),.5)+AMB)*mix(.5,1.,vT.y),vP),clamp((t.a-.4)/max(fwidth(t.a),.001)+.5,0.,1.)); }`,

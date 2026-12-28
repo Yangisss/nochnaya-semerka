@@ -7,7 +7,7 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
 
 const CAR_VS = /* glsl */`attribute vec2 bk; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB;
-void main(){ vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vT=uv; gl_Position=projectionMatrix*viewMatrix*w; }`;
+void main(){ vO=position; vM=normal; vB=bk.x+bk.y<.001?vec2(.12,1.):bk; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; vT=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`; // не через мировые координаты: далеко от старта им не хватает точности, и изнанка кузова лезет сквозь краску
 const CAR_FN = /* glsl */`
 varying vec3 vO,vM; varying vec2 vB; uniform mat4 uCarInv; uniform vec3 uAmb,uCarC; uniform float uCock,uDash; uniform sampler2D uNoise,uSnow; uniform samplerCube uEnv; uniform float uEnvO;
 // фактуры обивки: узор в осях детали, гаснет, когда мельче пикселя
