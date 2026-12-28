@@ -22,8 +22,9 @@ h1{font:800 clamp(64px,11vw,148px)/.82 var(--n);margin:0 0 18px;letter-spacing:-
 #drift{position:absolute;left:50%;top:15%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .25s}#drift.on{opacity:1}#dp{font:800 74px/.85 var(--n)}#drift div{font-size:19px}#dx{color:#ff86bd;font-weight:700;margin-left:8px}
 #stat{position:absolute;right:max(28px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));font-size:20px;font-weight:600}
 #toast{position:fixed;left:50%;top:31%;transform:translateX(-50%);font-size:21px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;text-shadow:0 1px 8px #000;text-align:center;width:90%}#toast.on{opacity:1}
-#wb{display:none;position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));width:208px;height:4px;margin-left:-104px;border-radius:2px;background:linear-gradient(90deg,transparent 103px,#fff 103px,#fff 105px,transparent 105px),rgba(238,241,246,.35)}.ms #wb{display:block}#wd{position:absolute;left:100px;top:-6px;width:8px;height:16px;border-radius:3px;background:var(--hot)}
-.nohud #wb,.nohud #sp,.nohud #tl,.nohud #stat,.nohud #drift{display:none!important}
+#aim,#mid{display:none;position:absolute;left:50%;top:50%;pointer-events:none}.ms #aim,.ms #mid{display:block}.ms[data-m=drive] #c{cursor:none}
+#aim{width:34px;height:34px;margin:-17px;will-change:transform}#aim svg{display:block;width:34px;height:34px;fill:none;stroke-linecap:round}#mid{width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(238,241,246,.55);box-shadow:0 0 3px #000}
+.nohud #sp,.nohud #tl,.nohud #stat,.nohud #drift{display:none!important}
 #panel{position:fixed;inset:0;display:none;background:rgba(7,9,15,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:auto;touch-action:pan-y;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));z-index:5}#panel.on{display:block}#panel>div{max-width:720px;margin:4vh auto 0}
 #panel.side{left:auto;width:min(420px,100%);background:rgba(7,9,15,.7)}.side .row{display:block}.side #tabs{gap:16px}
 .ph{display:flex;justify-content:space-between;align-items:center}h2{font:800 52px/1 var(--n);margin:0}#px{width:44px;font-size:30px;line-height:1}
@@ -46,7 +47,7 @@ h1{font:800 clamp(64px,11vw,148px)/.82 var(--n);margin:0 0 18px;letter-spacing:-
 <div id="ico"><button id="bc" aria-label="Сменить камеру" title="Камера (C)"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z"/></svg></button><button id="br" aria-label="Следующая станция" title="Радио (N)"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button><button id="bm" aria-label="Звук" title="Звук (M)"><svg viewBox="0 0 24 24"><path d=""/></svg></button><button id="bf" aria-label="Полный экран" title="Полный экран (L)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="bp" aria-label="Пауза" title="Пауза (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
 <div id="drift"><span id="dp">0</span><div><span id="da"></span><span id="dx"></span></div></div>
 <div id="sp"><span id="gear">1</span><span id="spd">0</span><small>км/ч</small></div><div id="stat"></div>
-<div id="wb" aria-hidden="true"><i id="wd"></i></div>
+<div id="mid" aria-hidden="true"></div><div id="aim" aria-hidden="true"><svg viewBox="0 0 34 34"><path d="M17 3v9M17 22v9M3 17h9M22 17h9" stroke="#07090f" stroke-width="5.500" opacity=".6"/><path d="M17 3v9M17 22v9M3 17h9M22 17h9" stroke="#fff" stroke-width="2.500"/><circle cx="17" cy="17" r="2" fill="#e0448f"/></svg></div>
 <div id="touch"><button data-t="l" style="left:20px;bottom:28px">Влево</button><button data-t="r" style="left:112px;bottom:28px">Вправо</button><button data-t="b" style="right:112px;bottom:28px">Тормоз</button><button data-t="g" style="right:20px;bottom:28px">Газ</button><button data-t="h" style="right:20px;bottom:120px">Ручник</button></div>
 </div>
 <div id="toast" role="status"></div>
@@ -54,5 +55,5 @@ h1{font:800 clamp(64px,11vw,148px)/.82 var(--n);margin:0 0 18px;letter-spacing:-
 <div id="load"><p id="lt">Прогреваем мотор</p><i><b id="lb"></b></i></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="world.js?v=8"></script><script src="car.js?v=9"></script><script src="snd/pack.js?v=4"></script>
-<script src="snd/radio.js?v=5"></script><script src="lb.js?v=5"></script><script src="audio.js?v=5"></script><script src="game.js?v=10"></script>
+<script src="snd/radio.js?v=5"></script><script src="lb.js?v=5"></script><script src="audio.js?v=5"></script><script src="game.js?v=11"></script>
 </body></html>
