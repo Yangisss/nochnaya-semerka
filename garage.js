@@ -84,7 +84,7 @@ function drawGar() {
       + [['Размер', rng_(p + 's', 10, 400, ' %')], ['Влево или вправо', rng_(p + 'x', -100, 100, ' %', .5)], ['Ниже или выше', rng_(p + 'y', -100, 100, ' %', .5)], ['Поворот', rng_(p + 'a', -180, 180, '°')], ['Ярче', rng_(p + 'b', 0, 100, ' %')]].map(ROW).join('')
       + `<div class="tools">${Object.entries(TOOL).map(([q, n]) => `<button data-tool="${q}">${n}</button>`).join('')}</div>` + (isSide(k) ? ROW(['Где', seg(p + 'z', [[0, 'На дверях'], [1, 'На весь борт']])]) : '') : '')
     + garBody(S, S.sty === 1 ? 'Жигули' : '128-97 ОЕ')
-    + '<h3>Фото в онлайне</h3>' + ROW(['Мои фото видят другие', seg('phs', YN)]) + ROW(['Видеть чужие фото', seg('phg', YN)])
+    + '<h3>Фото в онлайне</h3>' + (S.phq || !Object.keys(GAR.img).length ? ROW(['Мои фото видят другие', seg('phs', YN)]) : '<button class="big" data-k="phs" data-v="1">Показывать мои фото другим</button>') + shNote() + ROW(['Видеть чужие фото', seg('phg', YN)])
     + '<p>В онлайне игроки в вашей комнате видят стиль, цвет, диски, развал и ваши фото на машине. Номер видите только вы. Фото хранятся в этом браузере, а другим уходят уменьшенными и в базе не остаются.</p><button class="txt" data-gar="zero">Вернуть всё как было</button>';
 }
 function garBody(q, ph) { // цвет, диски, развал и номер: одинаково для обеих машин
@@ -153,5 +153,5 @@ function garInit() {
   $('panel').addEventListener('change', e => { if (e.target.id !== 'gf' || !e.target.files[0]) return; garAdd(GAR.slot, e.target.files[0]); });
   $('panel').addEventListener('input', e => { const t = e.target; if (t.id === 'gclr') { garS().clr = t.value; save(); garApply(garK('clr')); for (const b of document.querySelectorAll('[data-k$="col"]')) b.setAttribute('aria-pressed', 'false'); } else if (/cam[FR]$/.test(t.dataset.k)) garLook(/F$/.test(t.dataset.k) ? 'cf' : 'cr', 1); else if (t.id === 'gpl') { garS().plate = t.value.slice(0, 10); save(); garApply(garK('plate')); if (GAR.view !== 'f') garLook(); } });
   const c = $('c'); c.addEventListener('pointerdown', garDown); c.addEventListener('pointermove', garMove); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, garUp); c.addEventListener('wheel', garWheel, { passive: true });
-  garLoad();
+  GAR.ready = garLoad();
 }

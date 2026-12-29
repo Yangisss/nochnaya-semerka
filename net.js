@@ -28,8 +28,9 @@ async function netQuick() { // самая людная открытая комн
 }
 async function netJoin(how, code) { // how: quick, new, code
   if (NET.job) return; const inp = $('nn'), name = nick(inp ? inp.value : S.name); if (!NICK.test(name) && !(S.name && !inp)) { NET.st = 'Впишите имя: от 2 до 16 знаков, буквы, цифры, пробел, «-» и «_».'; return drawNet(); }
-  if (document.activeElement) document.activeElement.blur(); shAsk(); NET.job = 1; NET.st = ''; snd.start(); drawNet();
+  if (document.activeElement) document.activeElement.blur(); NET.job = 1; NET.st = ''; snd.start(); drawNet();
   try {
+    await shAsk();
     await lbAuth(); if (!BRD.auth) { NET.st = BRD.err || 'Онлайн сейчас недоступен, проверьте интернет.'; return; }
     if (!BRD.auth.currentUser) { await lbIn('guest', name); if (!BRD.auth.currentUser) { NET.st = BRD.err || 'Войти не получилось, попробуйте ещё раз.'; return; } } else if (inp && S.name !== name) { S.name = name; save(); topName(); lbSend(true); }
     if (!firebase.database) await lbJs('database'); if (NET.on) netLeave(); const db = NET.db = NET.db || firebase.database(); db.goOnline();
