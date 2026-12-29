@@ -54,6 +54,10 @@ class Sound {
     let q = this.eq; if (q && q.S !== S) { q.g.gain.setTargetAtTime(0, this.c.currentTime, .1); q.s.stop(this.c.currentTime + .5); q = this.eq = null; } if (!S) return; this.song(S); const b = this.sgs.get(S).b; if (!b) return; const t = this.c.currentTime, L = b.duration - (S.skip || 0), p = ((at % L) + L) % L;
     if (q && Math.abs(((t - q.t0 - p + L * 1.5) % L) - L / 2) > .8) { q.g.gain.setTargetAtTime(0, t, .05); q.s.stop(t + .3); q = null; } if (!q) { const s = this.c.createBufferSource(), g = this.c.createGain(), f = this.c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = S.skip || 0; s.loopEnd = b.duration; s.connect(f); f.connect(g); g.connect(this.in); s.start(0, (S.skip || 0) + p); q = this.eq = { S, s, g, t0: t - p }; } q.g.gain.setTargetAtTime(v * .62, t, .12);
   }
+  horn(d, pan, len = .4, k = 1) { // гудок чужой машины: два тона, глуше и тише с расстоянием
+    if (!this.on) return; const c = this.c, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner ? c.createStereoPanner() : g, v = .20 / (1 + (d / 14) ** 1.4); f.type = 'lowpass'; f.frequency.value = 3200 / (1 + d / 40); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02); g.gain.setValueAtTime(v, t + len); g.gain.linearRampToValueAtTime(0, t + len + .06); f.connect(g); if (p !== g) { p.pan.value = pan; g.connect(p); } p.connect(this.in);
+    for (const q of [415, 523]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q * k; o.connect(f); o.start(t); o.stop(t + len + .1); }
+  }
   // чужая машина рядом: свой мотор и шины, тише с расстоянием. p = null убирает её
   other(id, p, set) {
     const O = this.oth || (this.oth = new Map()); let o = O.get(id); if (!p) { if (o) { O.delete(id); o.g.gain.setTargetAtTime(0, this.c.currentTime, .06); for (const s of o.src) s.stop(this.c.currentTime + .4); } return; }

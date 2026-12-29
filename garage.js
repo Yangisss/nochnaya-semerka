@@ -43,7 +43,8 @@ function garPlate(c, sty, txt) { // номер: свой текст или чё�
 function garSet(sty) { // стиль без фотографий, один на все чужие машины
   if (GAR.sets[sty]) return GAR.sets[sty]; const o = {}; for (const k in SLOT) { if (sty !== 1) { o[k] = GAR.blank; continue; } const c = garCv(SLOT[k][2], SLOT[k][3]); garPaint(c, k, sty, jekaImg(k), PH0()); o[k] = garTex(c); }
   if (sty === 1) { const c = garCv(1000, 215); garPlate(c, 1, ''); o.plate = garTex(c); } else o.plate = GAR.plate0; return GAR.sets[sty] = o; }
-function garGhost(M, plate, n) { for (const k in SLOT) { const m = M[SLOT[k][1]]; if (!m) continue; m.uniforms.uMap.value = n.sty ? GAR.plain : GAR.base[k]; m.uniforms.uPh.value = garSet(n.sty)[k]; } if (plate) plate.uniforms.uMap.value = garSet(n.sty).plate; if (M.Rim) M.Rim.uniforms.uBase.value.fromArray(RIMS[n.rim][1]); }
+function garGhost(M, plate, n, ph) { // ph: фото этого игрока (share.js)
+  for (const k in SLOT) { const m = M[SLOT[k][1]]; if (!m) continue; m.uniforms.uMap.value = n.sty ? GAR.plain : GAR.base[k]; m.uniforms.uPh.value = ph && ph[k] || garSet(n.sty)[k]; } if (plate) plate.uniforms.uMap.value = n.plate || garSet(n.sty).plate; if (M.Rim) M.Rim.uniforms.uBase.value.fromArray(RIMS[n.rim][1]); }
 function garDo() { // раз в кадр: перерисовать только то, что поменялось
   if (!GAR.dirty.size || !GAR.base) return; const V = VEH[0];
   for (const k of GAR.dirty) { if (k === 'plate') { const u = V.plateM.uniforms.uMap, txt = S.plate.trim(); if (!txt && S.sty !== 1) { u.value = GAR.plate0; continue; } if (!GAR.cv.plate) GAR.cv.plate = garTex(garCv(1000, 215)); garPlate(GAR.cv.plate.image, S.sty, txt); GAR.cv.plate.needsUpdate = true; u.value = GAR.cv.plate; continue; }
@@ -59,7 +60,7 @@ function garDb(how, f) { return new Promise((ok, no) => { const go = d => { cons
 const garImg = b => new Promise((ok, no) => { const u = URL.createObjectURL(b), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(Error('image')); }; i.src = u; });
 async function garAdd(k, file) {
   let c; try { const i = await garImg(file), q = Math.min(1, PMAX / Math.max(i.naturalWidth, i.naturalHeight)); if (!i.naturalWidth) throw Error('size'); c = garCv(Math.max(1, Math.round(i.naturalWidth * q)), Math.max(1, Math.round(i.naturalHeight * q))); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); } catch (e) { return toast('Этот файл не открылся. Подойдут JPG, PNG и WebP'); }
-  GAR.img[k] = c; S.ph[k] = PH0(); save(); garEdit(k); garLook(k, 1); garApply('ph.' + k); draw();
+  if (!Object.keys(GAR.img).length) S.phq = 1; GAR.img[k] = c; S.ph[k] = PH0(); save(); garEdit(k); garLook(k, 1); garApply('ph.' + k); draw();
   try { const b = await new Promise(r => c.toBlob(r, /png|webp|gif|svg/.test(file.type) ? 'image/png' : 'image/jpeg', .9)); await garDb('readwrite', s => s.put(b, k)); } catch (e) { toast('Фото на машине, но браузер не дал его сохранить: после перезагрузки его не будет'); }
 }
 function garDel(k) { delete GAR.img[k]; S.ph[k] = PH0(); save(); garApply('ph.' + k); garDb('readwrite', s => s.delete(k)).catch(() => { }); }
@@ -81,7 +82,8 @@ function drawGar() {
     + `<h3>Кузов и колёса</h3><div class="row"><span id="gcl">Цвет</span><div class="sws" role="group" aria-labelledby="gcl">${swatch('col', TINT, hex ? -1 : S.col)}<label class="sw own" title="Свой цвет"><input type="color" id="gclr" aria-label="Свой цвет" value="${hex ? S.clr : '#8a2be2'}"></label></div></div>`
     + `<div class="row"><span id="grm">Диски</span><div class="sws" role="group" aria-labelledby="grm">${swatch('rim', RIMS, S.rim)}</div></div>`
     + `<div class="row"><label for="gpl">Номер</label><input id="gpl" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${S.sty === 1 ? 'Жигули' : '128-97 ОЕ'}" value="${esc(S.plate)}"></div>`
-    + '<p>Свои фотографии остаются в этом браузере. В онлайне другие видят стиль, цвет и диски, но не ваши фото, их подгонку и номер.</p><button class="txt" data-gar="zero">Вернуть всё как было</button>';
+    + '<h3>Фото в онлайне</h3>' + ROW(['Мои фото видят другие', seg('phs', YN)]) + ROW(['Видеть чужие фото', seg('phg', YN)])
+    + '<p>В онлайне игроки в вашей комнате видят стиль, цвет, диски и ваши фото на машине. Номер видите только вы. Фото хранятся в этом браузере, а другим уходят уменьшенными и в базе не остаются.</p><button class="txt" data-gar="zero">Вернуть всё как было</button>';
 }
 function garTool(t) {
   const k = GAR.slot, img = garPic(k), p = S.ph[k]; if (!img) return; const b = garShape(document.createElement('canvas').getContext('2d'), k, p.z && isSide(k)), B = garBox(k, img, PH0(), b), rot = Math.abs(p.a) % 180 > 45 && Math.abs(p.a) % 180 < 135, w = rot ? B.h : B.w, h = rot ? B.w : B.h;

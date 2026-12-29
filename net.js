@@ -10,12 +10,12 @@ const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 
 
 // ---------- Состояние машины одной строкой ----------
 function netPack() {
-  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0;
-  return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack() + musPack();
+  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0, mus = musPack();
+  return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack() + mus + shPack(mus);
 }
 function netParse(q) { // чужим данным не верим: всё, что не похоже на число, отбрасываем
-  const [q0, mu] = String(q).split(';'), a = q0.split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
-  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null, mus: musParse(mu) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
+  const [q0, mu, ph] = String(q).split(';'), a = q0.split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
+  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null, mus: musParse(mu), ph: shParse(ph) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
 }
 
 // ---------- Вход и выход ----------
@@ -27,7 +27,7 @@ async function netQuick() { // самая людная открытая комн
 }
 async function netJoin(how, code) { // how: quick, new, code
   if (NET.job) return; const inp = $('nn'), name = nick(inp ? inp.value : S.name); if (!NICK.test(name) && !(S.name && !inp)) { NET.st = 'Впишите имя: от 2 до 16 знаков, буквы, цифры, пробел, «-» и «_».'; return drawNet(); }
-  if (document.activeElement) document.activeElement.blur(); NET.job = 1; NET.st = ''; snd.start(); drawNet();
+  if (document.activeElement) document.activeElement.blur(); shAsk(); NET.job = 1; NET.st = ''; snd.start(); drawNet();
   try {
     await lbAuth(); if (!BRD.auth) { NET.st = BRD.err || 'Онлайн сейчас недоступен, проверьте интернет.'; return; }
     if (!BRD.auth.currentUser) { await lbIn('guest', name); if (!BRD.auth.currentUser) { NET.st = BRD.err || 'Войти не получилось, попробуйте ещё раз.'; return; } } else if (inp && S.name !== name) { S.name = name; save(); topName(); lbSend(true); }
@@ -42,7 +42,7 @@ async function netEnter(code, open, first) {
   const u = BRD.auth.currentUser, db = NET.db; Object.assign(NET, { code, open: open ? 1 : 0, uid: u.uid, id: u.uid + '-' + Math.random().toString(36).slice(2, 6), last: '', sentAt: 0, up: 0 }); // у каждого окна свой номер: одним аккаунтом можно играть с двух устройств
   NET.room = db.ref('online/room/' + code); NET.me = NET.room.child(NET.id); NET.reg = db.ref('online/open/' + code + '/' + NET.id);
   NET.info = [db.ref('.info/serverTimeOffset'), db.ref('.info/connected')]; NET.info[0].on('value', s => { NET.off = s.val() || 0; srvB = Date.now() - performance.now(); }); await netTime(NET.info[0].once('value'));
-  netScene(); world.reset(+code); G.pts = G.dr = G.time = G.wd = 0; G.combo = 1; G.started = 0; place(); NET.on = 1; for (const [id, v] of Object.entries(first || {})) netGot(id, v);
+  netScene(); trReset(); world.reset(+code); G.pts = G.dr = G.time = G.wd = 0; G.combo = 1; G.started = 0; place(); NET.on = 1; for (const [id, v] of Object.entries(first || {})) netGot(id, v);
   const L = others().filter(o => srv() - o.n.t < 70000).sort((a, b) => b.n.t - a.n.t); if (L.length) netTo(L.find(o => !(o.n.f & FL.pause)) || L[0], 0); else netPut(51 + Math.random() * 14, Math.random() < .5 ? -1.7 : 1.7, 0);
   await netTime(NET.me.set(netSay())); // первая запись сразу показывает, пускают ли правила
   NET.info[1].on('value', s => { const was = NET.up; NET.up = s.val() ? 1 : 0; if (NET.up) netHello(); else if (was) toast('Связь пропала, подключаюсь заново…'); });
@@ -51,14 +51,14 @@ async function netEnter(code, open, first) {
   if (!TIP.html || TIP.i < 0) toast(L.length ? `Комната ${code}, игроков: ${NET.all.size + 1}` : open ? 'Пока никого. Другие игроки появятся рядом' : `Комната ${code}. Позвать друга можно на паузе`);
 }
 function netHello() { // после каждого подключения: сервер сам уберёт игрока, если связь оборвётся
-  NET.me.onDisconnect().remove(); if (VC.ref) VC.ref.onDisconnect().remove().catch(() => { }); if (NET.open) { NET.reg.onDisconnect().remove(); NET.reg.set(firebase.database.ServerValue.TIMESTAMP).catch(() => { }); } NET.last = ''; netTick(); }
+  NET.me.onDisconnect().remove(); if (NET.box) NET.box.onDisconnect().remove().catch(() => { }); if (NET.open) { NET.reg.onDisconnect().remove(); NET.reg.set(firebase.database.ServerValue.TIMESTAMP).catch(() => { }); } NET.last = ''; netTick(); }
 const netSay = () => ({ n: S.name, s: Math.round(srv()) + ',' + (NET.last = netPack()) });
 function netTick() {
   if (!NET.on || !NET.up) return; const now = performance.now(), dt = now - NET.sentAt, q = netPack(), still = G.mode !== 'drive' || q === NET.last; if (G.mode === 'drive') NET.hid = now; else if (now - NET.hid > 15 * 60000) return netKick('Вы долго стояли на паузе и вышли из комнаты.');
   const wait = still && q === NET.last ? G.mode === 'drive' ? 700 : 5000 : NET.all.size ? 0 : 2500; if (dt < wait) return; NET.sentAt = now; NET.me.set(netSay()).catch(e => { if (/permission/i.test(e.code || e.message)) netKick(netErr(e)); });
 }
 function netLeave() {
-  if (!NET.on) return; talkLeave(); NET.on = 0; clearInterval(NET.timer); NET.room.off(); for (const r of NET.info) r.off(); for (const id of [...NET.all.keys()]) netGone(id, 1); document.body.classList.remove('net'); $('nl').innerHTML = '';
+  if (!NET.on) return; talkLeave(); shLeave(); trReset(); NET.on = 0; clearInterval(NET.timer); NET.room.off(); for (const r of NET.info) r.off(); for (const id of [...NET.all.keys()]) netGone(id, 1); document.body.classList.remove('net'); $('nl').innerHTML = '';
   const db = NET.db, end = [NET.me, ...(NET.open ? [NET.reg] : [])].map(r => { r.onDisconnect().cancel().catch(() => { }); return r.remove().catch(() => { }); }); Promise.race([Promise.all(end), new Promise(r => setTimeout(r, 3000))]).then(() => { if (!NET.on && !NET.job) db.goOffline(); }); // соединение держим, только пока играют
   if (/[?&]room=/.test(location.search)) history.replaceState(null, '', location.pathname);
 }
@@ -92,7 +92,7 @@ function ghostCar() {
   const names = new Map(Object.entries(V.M).map(([k, m]) => [m, k])); for (const m of V.ext) names.set(m, names.get(m) || 'Lens'); const gm = m => { if (!mats.has(m)) { const q = ghostMat(m, own); mats.set(m, q); if (V.M[names.get(m)] === m) M[names.get(m)] = q; else if (m === V.lensM) M.lens = q; } return mats.get(m); };
   const copy = (o, p) => { if (!o.isMesh || !names.has(o.material)) return; const q = new THREE.Mesh(o.geometry, gm(o.material)); q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.renderOrder = o.material.transparent ? 3 : 0; p.add(q); if (!GFAR.test(names.get(o.material))) small.push(q); };
   for (const o of V.body.children) copy(o, body); const wheels = V.wheelG.map(({ st, w }) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.copy(st.position); b.scale.copy(w.scale); a.add(b); car.add(a); for (const o of w.children) copy(o, b); return { st: a, w: b }; });
-  return { moto: 0, root, car, body, own, small, wear: n => garGhost(M, mats.get(V.plateM), n), lights(br, rev) { M.LampReflector.uniforms.uEm.value.set(1.5, 1.35, 1.1); M.Bulb.uniforms.uEm.value.set(26, 23, 18); M.lens.uniforms.uOn.value = .55; const r = .15 + 2.4 * br; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
+  return { moto: 0, root, car, body, own, small, wear: (n, ph) => garGhost(M, mats.get(V.plateM), n, ph), lights(br, rev) { M.LampReflector.uniforms.uEm.value.set(1.5, 1.35, 1.1); M.Bulb.uniforms.uEm.value.set(26, 23, 18); M.lens.uniforms.uOn.value = .55; const r = .15 + 2.4 * br; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
     pose(o) { body.rotation.set(o.px, 0, o.rz); wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = o.steer; w.w.rotation.x = i < 2 ? o.rf : o.rr; }); }, fr: body };
 }
 function ghostMoped() {
@@ -109,18 +109,22 @@ function ghostGet(moto) {
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; void main(){ float d=v.y,I=exp(-v.x*v.x*2.6)*smoothstep(1.15,.75,abs(v.x))*mix(.42,1.,smoothstep(1.5,11.,d))*smoothstep(1.2,2.6,d)*smoothstep(31.,18.,d)*3.7/(1.+d*d/260.); gl_FragColor=vec4(vec3(1.,.80,.50)*I*.55*(.64/d+.24)/1.24,1.); }' }))); g.beam.frustumCulled = false; g.root.add(g.beam); return g;
 }
 const nt1 = v3();
-function netFrame(dt) { // раз в кадр: сдвинуть чужие машины, свет, следы, пыль, звук
-  if (!NET.on) return; const now = srv(), R = world.road, e6 = Math.exp(-dt * 6), kk = q => 1 - Math.exp(-dt * q);
+function netFrame(dt) { // раз в кадр: сдвинуть чужие машины
+  if (!NET.on) return; const now = srv(), e6 = Math.exp(-dt * 6);
   for (const o of NET.all.values()) {
-    const n = o.n, age = now - n.t, pz = n.f & FL.pause, near = Math.abs(n.s - car.s) < 500 && age < (pz ? 75000 : 9000); o.age = age; const q = netAt(n); o.ex = o.ex * e6 + o.kx * dt; o.ez = o.ez * e6 + o.kz * dt; o.eh *= e6; o.x = q.x + o.ex; o.z = q.z + o.ez; o.h = q.h + o.eh; o.sp = age > 900 ? 0 : Math.hypot(n.vx, n.vz); o.d = Math.hypot(o.x - car.x, o.z - car.z);
-    if (!near || o.d > NSEE) { netDrop(o); o.s = n.s; o.gy = null; snd.other(o.id, null); continue; }
-    const mt = n.f & FL.moto ? 1 : 0; if (o.v && o.v.moto !== mt) netDrop(o); if (!o.v) { o.v = ghostGet(mt); o.gy = null; o.cut = 1; } const g = o.v; if (!g) continue;
+    const n = o.n, age = now - n.t, pz = n.f & FL.pause, near = Math.abs(n.s - car.s) < 500 && age < (pz ? 75000 : 9000); o.age = age; const q = netAt(n); o.ex = o.ex * e6 + o.kx * dt; o.ez = o.ez * e6 + o.kz * dt; o.eh *= e6; o.x = q.x + o.ex; o.z = q.z + o.ez; o.h = q.h + o.eh; o.sp = age > 900 ? 0 : Math.hypot(n.vx, n.vz); ghostShow(o, dt, near);
+  }
+}
+function ghostShow(o, dt, near = true) { // показать одну машину, игрока или встречную (traffic.js): свет, следы, пыль, звук
+    const n = o.n, age = o.age, pz = n.f & FL.pause, R = world.road, kk = q => 1 - Math.exp(-dt * q); o.d = Math.hypot(o.x - car.x, o.z - car.z);
+    if (!near || o.d > NSEE) { netDrop(o); o.s = n.s; o.gy = null; snd.other(o.id, null); return; }
+    const mt = n.f & FL.moto ? 1 : 0; if (o.v && o.v.moto !== mt) netDrop(o); if (!o.v) { o.v = ghostGet(mt); o.gy = null; o.cut = 1; } const g = o.v; if (!g) return;
     R.ensure(n.s + 200); const p = R.find(o.x, o.z, Math.abs(o.s - n.s) > 20 ? n.s : o.s), sh = Math.sin(o.h), ch = Math.cos(o.h), cr = Math.cos(o.h - p.h), sr = Math.sin(o.h - p.h); o.s = p.s; o.u = p.u; const vf = n.vx * sh + n.vz * ch, vl = n.vx * ch - n.vz * sh; o.beta = o.sp > 2.5 && vf > 0 ? Math.atan2(vl, vf) : 0;
     let y = 0, tp = 0, tl = 0; if (Math.abs(p.u) < 3) y = Road.prof(p.u, p.s); else for (let i = 0; i < 4; i++) { const xw = i % 2 ? -.69 : .69, zw = i < 2 ? 1.212 : -1.212, a = Road.tread(p.u + xw * cr + zw * sr, p.s + zw * cr - xw * sr); y += a / 4; tp -= a * Math.sign(zw) / 4.85; tl += a * Math.sign(xw) / 2.76; }
     if (o.gy === null) { o.gy = y; o.tp = tp; o.tl = tl; } o.gy += (y - o.gy) * kk(16); o.tp += (tp - o.tp) * kk(12); o.tl += (tl - o.tl) * kk(12);
     const run = age < 900 ? 1 : 0; o.px += (clamp(-o.ax * .0078 * run, -.06, .06) - o.px) * kk(7); o.rz += (clamp(o.ay * .015 * run, -.09, .09) - o.rz) * kk(7); o.steer += (n.steer - o.steer) * kk(14); o.wl += (n.wl - o.wl) * kk(12); o.wt = o.wl > .35 ? o.wt + dt : 0; o.sl += (n.slip * run - o.sl) * kk(10); o.rf += vf * run / WRAD * dt; o.rr += n.ww * run / WRAD * dt;
     const c = g.car; c.position.set(o.x, R.y(p.s) + o.gy + .012, o.z); c.rotation.set(-(R.y(p.s + 1.2) - R.y(Math.max(0, p.s - 1.2))) / 2.4 * cr + clamp(o.tp, -.35, .35), o.h, clamp(o.tl, -.35, .35), 'YXZ'); g.pose(o, Math.max(dt, .001)); g.lights(n.f & FL.brk ? 1 : 0, n.f & FL.rev ? 1 : 0); c.updateMatrixWorld(true);
-    const w = g.own; w.uCarInv.value.copy(g.fr.matrixWorld).invert(); w.uCarC.value.copy(c.position); w.uTint.value.fromArray(n.tint); if (!mt && g.look !== n.look) { g.look = n.look; g.wear(n); } const A = w.uAmb.value.set(0, 0, 0); for (let i = 0; i < NL; i++) { const L = U.uLP.value[i]; A.addScaledVector(U.uLC.value[i], L.w / ((L.x - o.x) ** 2 + (L.y - c.position.y) ** 2 + (L.z - o.z) ** 2 + 60) * .75); }
+    const w = g.own; w.uCarInv.value.copy(g.fr.matrixWorld).invert(); w.uCarC.value.copy(c.position); w.uTint.value.fromArray(n.tint); const ph = o.npc ? null : shOf(o); if (!mt && (g.look !== n.look || g.ph !== ph)) { g.look = n.look; g.ph = ph; g.wear(n, ph); } const A = w.uAmb.value.set(0, 0, 0); for (let i = 0; i < NL; i++) { const L = U.uLP.value[i]; A.addScaledVector(U.uLC.value[i], L.w / ((L.x - o.x) ** 2 + (L.y - c.position.y) ** 2 + (L.z - o.z) ** 2 + 60) * .75); }
     const far = o.d > 70; if (g.far !== far) { g.far = far; for (const q of g.small) q.visible = !far; }
     if (g.beam.visible = o.d < 170 && Math.abs(p.u) < 7) { const P = g.beam.geometry.attributes.position, T = g.beam.geometry.attributes.uv, nose = mt ? .5 : 1.95; for (let i = 0; i < P.count; i++) { const d = T.getY(i), l = T.getX(i) * d, x = o.x + sh * (d + nose) + ch * l, z = o.z + ch * (d + nose) - sh * l, r = R.find(x, z, p.s + d * cr); P.setXYZ(i, x - o.x, R.y(r.s) + Road.prof(r.u, r.s) + .035 - c.position.y, z - o.z); } P.needsUpdate = true; g.beam.position.copy(c.position); }
     // следы и снежная пыль
@@ -129,11 +133,10 @@ function netFrame(dt) { // раз в кадр: сдвинуть чужие ма�
       let k = dt * 70 * clamp(o.sl * 1.2 + (o.sp > 9 ? .12 : 0), 0, 1.3) * smooth(90, 50, o.d) + Math.random() | 0; const sp = clamp(n.ww - vf, 0, 20); while (k-- > 0) world.puff(x, y + .1, zz, n.vx * .45 - sh * sp * .35 + (Math.random() - .5) * 1.5, .7 + Math.random() * 1.1 + o.sl * .7, n.vz * .45 - ch * sp * .35 + (Math.random() - .5) * 1.5, .5 + Math.random() * .5, .16 + .30 * o.sl, .9 + Math.random() * 1.3); });
     // звук: тише с расстоянием, слева или справа от того, куда смотрит камера
     if (o.d < 90 && !pz && run) { nt1.set(1, 0, 0).applyQuaternion(cam.quaternion); snd.other(o.id, { d: o.d, pan: clamp((nt1.x * (o.x - cam.position.x) + nt1.z * (o.z - cam.position.z)) / (o.d + 4), -.8, .8), rpm: mt ? 900 + n.rpm * 1.25 : n.rpm, slip: o.sl, cock: G.cam === 0 && !car.moto }, S); } else snd.other(o.id, null);
-  }
 }
 // Столкновения: каждый игрок считает удар по своей машине, а чужую толкает сам (kx, kz), пока не придёт ответ по сети. Машина на паузе стоит как вкопанная. Только что появившиеся рядом проезжают друг сквозь друга, пока не разъедутся
 function netObs(out) {
-  if (!NET.on || !S.hit) return; for (const o of NET.all.values()) { const n = o.n, pz = n.f & FL.pause; if (!o.v || o.d > 14) { if (o.d > 14) o.clear = 1; continue; } if (!(n.f & FL.hit) || o.age > (pz ? 75000 : o.sp < 1 ? 3000 : 900)) continue;
+  for (const o of [...(NET.on && S.hit ? NET.all.values() : []), ...trCars()]) { const n = o.n, pz = n.f & FL.pause; if (!o.v || o.d > 14) { if (o.d > 14) o.clear = 1; continue; } if (!(n.f & FL.hit) || o.age > (pz ? 75000 : o.sp < 1 ? 3000 : 900)) continue;
     o.ob.hitN = 0; const mt = o.v.moto, sh = Math.sin(o.h), ch = Math.cos(o.h); (mt ? [-.5, .5] : [-1.24, -.42, .42, 1.24]).forEach((z, i) => { const b = o.ob[i] || (o.ob[i] = { kind: 'car', y: 0 }); b.x = o.x + sh * z; b.z = o.z + ch * z; b.r = mt ? .34 : .79; b.m = pz ? 0 : mt ? 420 : MASS; b.vx = n.vx + o.kx; b.vz = n.vz + o.kz; b.who = o; b.off = 0; b.set = o.ob; });
     if (!o.clear) { const a = Math.sin(car.h), c = Math.cos(car.h); if (o.ob.some(b => { const x = b.x - car.x, z = b.z - car.z, lx = x * c - z * a, lz = x * a + z * c; return Math.hypot(lx - clamp(lx, -car.hw, car.hw), lz - clamp(lz, -car.hl, car.hl)) < b.r + .05; })) continue; o.clear = 1; } out.push(...o.ob); }
 }

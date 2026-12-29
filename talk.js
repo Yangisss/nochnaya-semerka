@@ -33,16 +33,16 @@ setInterval(() => { if (NET.on) chatDraw(); }, 500);
 
 // ---------- Голос ----------
 // S.vc: 0 выкл, 1 пока держат кнопку, 2 всегда. S.vm: 0 рядом (тише с расстоянием, слышно с какой стороны, глухо за стёклами), 1 рация (слышно всех, с шипением)
-const VC = { on: 0, no: 0, mic: null, ptt: 0, mute: 0, me: 0, meT: 0, peers: new Map(), ref: null, bus: null, duck: 0, note: '' };
+const VC = { on: 0, no: 0, mic: null, ptt: 0, mute: 0, me: 0, meT: 0, peers: new Map(), bus: null, duck: 0, note: '' };
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 async function vcStart() {
   if (!NET.on || !S.vc || VC.on || TALK.bad) return; if (!window.RTCPeerConnection) { VC.note = 'Этот браузер не умеет голос.'; return; } const n = ++VC.no; let mic = null, note = ''; VC.on = 1; VC.note = ''; VC.ready = 0; vcUi();
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); } catch (e) { note = e && e.name === 'NotAllowedError' ? 'Микрофон запрещён в браузере, поэтому вы только слушаете.' : 'Микрофон не найден, поэтому вы только слушаете.'; }
   if (n !== VC.no || !NET.on) { if (mic) for (const t of mic.getTracks()) t.stop(); return; } VC.mic = mic; VC.note = note; if (!snd.on) snd.start(); vcBus(); vcGate(); if (VC.mic && VC.bus) { VC.myAn = vcMeter(snd.c.createMediaStreamSource(VC.mic)); }
-  const r = VC.ref = NET.db.ref('online/rtc/' + NET.code + '/' + NET.id); r.onDisconnect().remove().catch(() => { }); r.on('child_added', s => { vcSig(s.val()); s.ref.remove().catch(() => { }); }, () => { TALK.bad = 1; vcStop(); drawTalk(); }); VC.ready = 1; NET.last = ''; vcUi(); drawTalk();
+  VC.ready = 1; NET.last = ''; vcUi(); drawTalk();
 }
 function vcMicOff() { if (VC.mic) for (const t of VC.mic.getTracks()) t.stop(); VC.mic = VC.myAn = null; }
-function vcStop() { if (!VC.on) return; VC.no++; VC.on = VC.ready = VC.ptt = VC.me = 0; if (VC.ref) { VC.ref.off(); VC.ref.onDisconnect().cancel().catch(() => { }); VC.ref.remove().catch(() => { }); VC.ref = null; } for (const id of [...VC.peers.keys()]) vcDrop(id); vcMicOff(); VC.duck = 0; vcUi(); }
+function vcStop() { if (!VC.on) return; VC.no++; VC.on = VC.ready = VC.ptt = VC.me = 0; for (const id of [...VC.peers.keys()]) vcDrop(id); vcMicOff(); VC.duck = 0; vcUi(); }
 function vcGate() { const on = VC.on && !VC.mute && (S.vc === 2 || VC.ptt); if (VC.mic) for (const t of VC.mic.getAudioTracks()) t.enabled = !!on; vcUi(); }
 function vcBus() { // свой выход мимо салона: голос не глохнет вместе с мотором; эхо леса — редкие отражения от стволов
   if (VC.bus || !snd.on) return; const c = snd.c, lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; lim.connect(c.destination); VC.bus = c.createGain(); VC.bus.connect(lim);
@@ -64,7 +64,7 @@ async function vcCall(id) { // звонит тот, у кого номер бо�
   const p = vcPeer(id, Math.random().toString(36).slice(2, 10)); try { const tr = p.tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' }); await tr.sender.replaceTrack(vcTrack(id)); await p.pc.setLocalDescription(await p.pc.createOffer()); vcRate(tr); await vcGather(p.pc); if (VC.peers.get(id) === p) await vcSend(id, { k: p.k, t: 'o', s: p.pc.localDescription.sdp }); } catch (e) { console.warn('голос', e); if (VC.peers.get(id) === p && !p.dead) vcFail(p); }
 }
 async function vcSig(v) {
-  let m; try { m = JSON.parse(v.d); } catch (e) { return; } const id = String(v.f || ''); if (!VC.on || !m || typeof m.s !== 'string' || id === NET.id) return;
+  let m; try { m = JSON.parse(v.d); } catch (e) { return; } const id = String(v.f || ''); if (shMail(id, m)) return; if (!VC.on || !m || typeof m.s !== 'string' || id === NET.id) return;
   if (m.t === 'a') { const p = VC.peers.get(id); if (p && p.k === m.k && p.pc.signalingState === 'have-local-offer') p.pc.setRemoteDescription({ type: 'answer', sdp: m.s }).catch(e => console.warn('голос', e)); return; }
   if (m.t !== 'o' || id < NET.id || VC.peers.size >= NMAX && !VC.peers.has(id)) return; const p = vcPeer(id, String(m.k));
   try { await p.pc.setRemoteDescription({ type: 'offer', sdp: m.s }); const tr = p.tr = p.pc.getTransceivers()[0]; tr.direction = 'sendrecv'; await tr.sender.replaceTrack(vcTrack(id)); await p.pc.setLocalDescription(await p.pc.createAnswer()); vcRate(tr); await vcGather(p.pc); if (VC.peers.get(id) === p) await vcSend(id, { k: p.k, t: 'a', s: p.pc.localDescription.sdp }); } catch (e) { console.warn('голос', e); if (VC.peers.get(id) === p && !p.dead) vcFail(p); }
@@ -98,8 +98,11 @@ function vcUi() { const b = $('bv'); b.className = !VC.on || VC.mute ? 'off' : V
 function talkHide(id) { const u = uidOf(id), h = TALK.hide; h.has(u) ? h.delete(u) : h.add(u); const p = VC.peers.get(id); if (p && p.tr && !p.dead) p.tr.sender.replaceTrack(vcTrack(id)).catch(() => { }); if (h.has(u)) { TALK.log = TALK.log.filter(m => uidOf(m.id) !== u); const o = NET.all.get(id); if (o) o.say = ''; } chatDraw(); }
 
 // ---------- Общее ----------
-function talkJoin() { chatStart(); if (S.vc) vcStart(); vcUi(); }
-function talkLeave() { vcStop(); chatStop(); TALK.hide.clear(); }
+// свой ящик: сюда приходят письма голоса и части чужих фото (share.js). Прочитали — удалили
+function boxStart() { const r = NET.box = NET.db.ref('online/rtc/' + NET.code + '/' + NET.id); r.onDisconnect().remove().catch(() => { }); r.on('child_added', s => { vcSig(s.val() || {}); s.ref.remove().catch(() => { }); }, () => { TALK.bad = 1; vcStop(); drawTalk(); }); }
+function boxStop() { const r = NET.box; if (!r) return; NET.box = null; r.off(); r.onDisconnect().cancel().catch(() => { }); r.remove().catch(() => { }); }
+function talkJoin() { chatStart(); boxStart(); if (S.vc) vcStart(); vcUi(); }
+function talkLeave() { vcStop(); boxStop(); chatStop(); TALK.hide.clear(); }
 const drawTalk = () => { if (tab === 'net' && $('panel').classList.contains('on') && !$('panel').contains(document.activeElement && document.activeElement.matches('input') ? document.activeElement : null)) drawNet(); };
 const vcState = o => { if (!VC.on || !(o.n.f & FL.voice)) return ''; const p = VC.peers.get(o.id); return o.talk ? 'говорит' : p && p.up ? 'на связи' : p && p.fail > 2 ? 'голос не соединился' : 'соединяю голос'; };
 function talkInit() {
