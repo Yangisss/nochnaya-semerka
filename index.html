@@ -4,11 +4,11 @@
 <meta name="claude:search" content="Браузерная 3D-игра про ночную зимнюю езду на белой «семёрке» ВАЗ-2107 с розовым пламенем на бортах. Вид из салона, занос на заснеженной лесной дороге, очки за дрифт, зеркала, навигатор, магнитола и снегопад. Другие названия: симулятор зимнего дрифта, ночная поездка, Жигули, Лада.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;500;600;700&family=Sofia+Sans+Extra+Condensed:wght@600;800&display=swap">
-<link rel="stylesheet" href="style.css?v=4"></head>
+<link rel="stylesheet" href="style.css?v=5"></head>
 <body data-m="load">
 <canvas id="c" aria-label="Игровое поле"></canvas>
 <main id="menu"><div><h1>Ночная<br> семёрка</h1><p id="best"></p></div>
-<div id="start"><div class="pick" id="veh" role="group" aria-label="Транспорт"><button data-veh="0" aria-pressed="true">Семёрка</button><button data-veh="1" aria-pressed="false">Мопед</button></div><div class="pick" id="md" role="group" aria-label="Режим езды"><button data-md="0" aria-pressed="true">Дрифт</button><button data-md="1" aria-pressed="false">Просто кататься</button></div><button class="big" id="go">Поехали<kbd class="dk">Enter</kbd></button></div>
+<div id="start"><div class="pick" id="veh" role="group" aria-label="Транспорт"><button data-veh="0" aria-pressed="true">Семёрка</button><button data-veh="2" aria-pressed="false">Бумер</button><button data-veh="1" aria-pressed="false">Мопед</button></div><div class="pick" id="md" role="group" aria-label="Режим езды"><button data-md="0" aria-pressed="true">Дрифт</button><button data-md="1" aria-pressed="false">Просто кататься</button></div><button class="big" id="go">Поехали<kbd class="dk">Enter</kbd></button></div>
 <nav id="nav" aria-label="Меню"><button id="gar">Гараж</button><button id="net">Онлайн</button><button id="top"><span id="topt">Топ</span></button><button id="set">Настройки</button></nav>
 <div id="fut"><a id="sup" target="_blank" rel="noopener">Поддержать автора</a><br>Личные предложения пишите в Telegram: <a href="https://t.me/fraudmax333" target="_blank" rel="noopener">@fraudmax333</a></div></main>
 <div id="hud">
@@ -29,6 +29,6 @@
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="pt"><div class="ph"><h2 id="pt">Пауза</h2><button id="px" aria-label="Закрыть" title="Закрыть (Esc)">×</button></div><div id="tabs" role="tablist" aria-label="Разделы"></div><div id="scr" role="tabpanel"><div><div id="rows"></div><div id="mus"></div></div></div><div class="acts"><button class="big" id="go2"><span id="go2t">Продолжить</span><kbd class="dk">Esc</kbd></button><button class="txt" id="pho">Фоторежим</button><button class="txt" id="exit">В меню</button></div></div>
 <div id="load"><p id="lt">Прогреваем мотор</p><i><b id="lb"></b></i></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="world.js?v=12"></script><script src="sky.js?v=3"></script><script src="car.js?v=13"></script><script src="moped.js?v=4"></script><script src="snd/pack.js?v=4"></script>
-<script src="snd/radio.js?v=7"></script><script src="lb.js?v=7"></script><script src="audio.js?v=10"></script><script src="photo.js?v=6"></script><script src="tips.js?v=5"></script><script src="net.js?v=8"></script><script src="talk.js?v=3"></script><script src="garage.js?v=5"></script><script src="share.js?v=1"></script><script src="traffic.js?v=1"></script><script src="donate.js?v=2"></script><script src="foot.js?v=4"></script><script src="radio.js?v=3"></script><script src="game.js?v=24"></script>
+<script src="world.js?v=13"></script><script src="sky.js?v=4"></script><script src="car.js?v=15"></script><script src="bmw.js?v=1"></script><script src="moped.js?v=4"></script><script src="snd/pack.js?v=4"></script>
+<script src="snd/radio.js?v=7"></script><script src="lb.js?v=7"></script><script src="audio.js?v=10"></script><script src="photo.js?v=6"></script><script src="tips.js?v=5"></script><script src="net.js?v=10"></script><script src="talk.js?v=3"></script><script src="garage.js?v=7"></script><script src="share.js?v=2"></script><script src="traffic.js?v=2"></script><script src="donate.js?v=2"></script><script src="foot.js?v=5"></script><script src="radio.js?v=3"></script><script src="game.js?v=26"></script>
 </body></html>

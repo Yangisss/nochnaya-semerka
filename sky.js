@@ -89,17 +89,18 @@ function skyShadow() {
   U.uSH.value = SKY.rt.depthTexture; O.x = 1; skyDyn(lod);
 }
 // Живые тени: люди целиком, машины и мопеды простым силуэтом. Маленькая чёткая карта вокруг игрока
-function skyProxy(moto) { // силуэт для тени: сотня треугольников вместо сотен тысяч
+function skyProxy(kind) { // силуэт для тени: сотня треугольников вместо сотен тысяч
   const P = [], box = (w, h, d, x, y, z, rx = 0) => P.push([new THREE.BoxGeometry(w, h, d), '#fff', 0, M4(x, y, z, rx)]), wheel = (r, w, x, z) => P.push([new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2), '#fff', 0, M4(x, r, z)]);
   const hull = (pts, w0, w1) => { const n = pts.length, v = [], ix = [], y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])); for (const s of [-1, 1]) for (const [z, y] of pts) v.push(s * lerp(w0, w1, (y - y0) / (y1 - y0)), y, z); for (let i = 1; i < n - 1; i++) ix.push(0, i, i + 1, n, n + i + 1, n + i); for (let i = 0; i < n; i++) { const j = (i + 1) % n; ix.push(i, n + i, j, j, n + i, n + j); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); g.computeVertexNormals(); P.push([g, '#fff', 0]); };
-  if (moto) { wheel(.24, .09, 0, MOTO.base); wheel(.24, .10, 0, -MOTO.base); box(.26, .20, .62, 0, .74, -.42); box(.24, .28, .46, 0, .42, -.05); box(.30, .52, .16, 0, .66, .36, -.35); box(.62, .05, .06, 0, 1.03, .22); }
+  if (kind === 1) { wheel(.24, .09, 0, MOTO.base); wheel(.24, .10, 0, -MOTO.base); box(.26, .20, .62, 0, .74, -.42); box(.24, .28, .46, 0, .42, -.05); box(.30, .52, .16, 0, .66, .36, -.35); box(.62, .05, .06, 0, 1.03, .22); }
+  else if (kind) { hull([[-2.62, .30], [-2.64, .85], [-1.85, .96], [.86, .93], [1.9, .80], [2.30, .55], [2.32, .30]], .90, .82); hull([[-1.80, .95], [-1.15, 1.36], [.20, 1.38], [.88, .92]], .78, .60); for (const x of [-.78, .78]) for (const z of [BMW.FA, BMW.RA]) wheel(BMW.WR, .23, x, z); for (const x of [-.93, .93]) box(.17, .13, .10, x, .97, .62); }
   else { hull([[-2.06, .30], [-2.08, .80], [-1.25, .89], [.76, .91], [1.94, .76], [2.02, .34]], .77, .73); hull([[-1.34, .88], [-.98, 1.35], [.30, 1.38], [.78, .90]], .70, .55); for (const x of [-.69, .69]) for (const z of [FA, RA]) wheel(WR, .17, x, z); for (const x of [-.88, .88]) box(.16, .11, .07, x, .98, .50); }
   return merge(P);
 }
 function skyDyn(lod) {
   const D = U.uDO.value, cock = G.cam === 0 && !FT.on && G.mode === 'drive'; D.x = 0; if (lod === 0) return; const f = footPose(), near = (x, z) => Math.hypot(x - f.x, z - f.z) < 15, men = [FT.on && FT.me, ...[...NET.all.values()].map(o => o.m)].filter(m => m && m.g && near(m.x, m.z));
-  if (!SKY.drt) { SKY.drt = SKY.mk(1024); SKY.ds = new THREE.Scene(); SKY.px = [0, 1].map(k => { const m = new THREE.InstancedMesh(skyProxy(k), world.mSurfS, 9); m.frustumCulled = false; SKY.ds.add(m); return m; }); }
-  const n = [0, 0], put = (c, k) => SKY.px[k].setMatrixAt(n[k]++, c.matrixWorld); put(view.car, car.moto ? 1 : 0); for (const o of [...NET.all.values(), ...trCars()]) if (o.v && near(o.x, o.z) && n[o.v.moto] < 9) put(o.v.car, o.v.moto); SKY.px.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
+  if (!SKY.drt) { SKY.drt = SKY.mk(1024); SKY.ds = new THREE.Scene(); SKY.px = [0, 1, 2].map(k => { const m = new THREE.InstancedMesh(skyProxy(k), world.mSurfS, 9); m.frustumCulled = false; SKY.ds.add(m); return m; }); }
+  const n = [0, 0, 0], put = (c, k) => SKY.px[k].setMatrixAt(n[k]++, c.matrixWorld); put(view.car, car.kind); for (const o of [...NET.all.values(), ...trCars()]) if (o.v && near(o.x, o.z) && n[o.v.kind] < 9) put(o.v.car, o.v.kind); SKY.px.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
   const h = FT.on ? 9 : 8, c = SKY.dc, y = FT.on ? FT.me.y : view.car.position.y; if (c.top !== h) { c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
   tmp2.set(f.x, y + .6, f.z); c.position.copy(tmp2).addScaledVector(U.uSunD.value, 30); c.up.set(0, 1, 0); c.lookAt(tmp2); c.updateMatrixWorld(); U.uDVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); U.uDH.value = null; R.setRenderTarget(SKY.drt); R.clear(); R.render(SKY.ds, c); for (const m of men) skyMan(m.g, c); const r = car.moto && view.rig && !FT.on ? view : null; if (r) skyMan({ v: r }, c); for (const o of NET.all.values()) if (o.v && o.v.moto && o.v.rig && !(o.n.ft) && near(o.x, o.z)) skyMan({ v: o.v }, c);
   U.uDH.value = SKY.drt.depthTexture; D.x = 1;

@@ -1,21 +1,22 @@
 // Онлайн: игроки одной комнаты едут по одной и той же дороге. Дорога строится из кода комнаты, поэтому по сети идёт только положение машин.
 // Сервер: Firebase Realtime Database (настройки в lb.js, правила в database.rules.json). online/room/КОД/ИГРОК: имя и строка состояния, online/open: открытые комнаты.
 'use strict';
-const NET = { on: 0, code: '', open: 0, id: '', db: null, me: null, reg: null, room: null, info: null, off: 0, up: 0, all: new Map(), root: null, pool: [[], []], sentAt: 0, last: '', job: 0, st: '', ask: '', timer: 0, listT: 0, hid: 0 };
+const NET = { on: 0, code: '', open: 0, id: '', db: null, me: null, reg: null, room: null, info: null, off: 0, up: 0, all: new Map(), root: null, pool: [[], [], []], sentAt: 0, last: '', job: 0, st: '', ask: '', timer: 0, listT: 0, hid: 0 };
 const NMAX = 8, NRATE = 100, NSEE = 260, NCODE = /^\d{6}$/; // игроков в комнате, пауза между отправками в мс, дальше скольких метров машину не рисуем
 const TINT = [['Белый', [1, 1, 1]], ['Вишня', [.50, .07, .08]], ['Синий', [.10, .22, .60]], ['Зелёный', [.10, .36, .20]], ['Жёлтый', [.95, .66, .12]], ['Чёрный', [.07, .07, .08]]];
 let srvB = Date.now() - performance.now(); const srv = () => srvB + performance.now() + NET.off, // время сервера; performance.now идёт ровно, а Date.now скачет на целую миллисекунду
   others = () => [...NET.all.values()];
-const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 128 };
+const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 128, bmw: 1 << 20 }; // с 256 идут 12 бит развала: по 6 на перед и зад, шаг полградуса; 20-й бит — бумер, старые версии игры увидят на его месте семёрку
+const camPack = (q = garS()) => ((Math.round(-q.camF * 2) & 63) | (Math.round(-q.camR * 2) & 63) << 6) << 8, camUnpack = f => [f >> 8, f >> 14].map(v => { v &= 63; return clamp(-(v > 31 ? v - 64 : v) / 2, ...CAMB) || 0; });
 
 // ---------- Состояние машины одной строкой ----------
 function netPack() {
-  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0, mus = musPack();
+  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (car.kind === 2 ? FL.bmw : 0) | (VC.ready ? FL.voice : 0) | camPack(), run = G.mode === 'drive' ? 1 : 0, mus = musPack();
   return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack() + mus + shPack(mus);
 }
 function netParse(q) { // чужим данным не верим: всё, что не похоже на число, отбрасываем
   const [q0, mu, ph] = String(q).split(';'), a = q0.split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
-  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null, mus: musParse(mu), ph: shParse(ph) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
+  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), cam: camUnpack(f), look: col, ft: null, mus: musParse(mu), ph: shParse(ph) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
 }
 
 // ---------- Вход и выход ----------
@@ -78,7 +79,7 @@ function netGot(id, v) {
 function netAt(n) { // где машина сейчас: пакет уже устарел на время пути, поэтому продолжаем движение по дуге
   let a = clamp((srv() - n.t) / 1000, 0, 3); if (a > .4) a = .4 + (1 - Math.exp(-(a - .4) * 3)) / 3; const k = Math.hypot(n.vx, n.vz) > 3 ? clamp(n.w, -1.2, 1.2) * a / 2 : 0, c = Math.cos(k), s = Math.sin(k); return { x: n.x + (n.vx * c + n.vz * s) * a, z: n.z + (n.vz * c - n.vx * s) * a, h: n.h + n.w * Math.min(a, .3) }; }
 function netGone(id, quiet) { const o = NET.all.get(id); if (!o) return; NET.all.delete(id); netDrop(o); manDrop(o.m); o.tag.remove(); snd.other(id, null); if (!quiet) { if (G.mode === 'drive') toast(`${o.name} уже не в комнате`); netList(); } }
-function netDrop(o) { if (!o.v) return; o.v.root.visible = false; NET.pool[o.v.moto].push(o.v); o.v = null; }
+function netDrop(o) { if (!o.v) return; o.v.root.visible = false; NET.pool[o.v.kind].push(o.v); o.v = null; o.ob = []; }
 
 // у чужой машины свои материалы: те же шейдеры, но свой свет, своё положение и свой цвет
 function ghostMat(src, own) {
@@ -86,24 +87,25 @@ function ghostMat(src, own) {
   const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: src.vertexShader, fragmentShader: src.fragmentShader.replace(/\}\s*$/, ' gl_FragColor.rgb=finish(gl_FragColor.rgb,vP); }'), transparent: src.transparent, depthWrite: src.depthWrite, side: src.side, defines: { GHOST: 1 } }); m.src = src; return m;
 }
 function ghostOwn() { const w = v => ({ value: v }); return { uAmb: w(v3()), uCarC: w(v3()), uCock: w(0), uDash: w(0), uDk: w(0), uDn: w(Array.from({ length: 6 }, () => new THREE.Vector4())), uDd: w(Array.from({ length: 6 }, () => v3())), uSnB: w(new THREE.Vector4(.1, .1, .1, .25)), uCarInv: w(new THREE.Matrix4()), uTint: w(v3(1, 1, 1)) }; }
-const GFAR = /^(Paint|SideL|SideR|HoodArt|RoofArt|Lens.*|Tire|Gloss|Plastic|LampReflector|Bulb)$/; // что видно издалека
-function ghostCar() {
-  const V = VEH[0], own = ghostOwn(), root = new THREE.Group(), car = new THREE.Group(), body = new THREE.Group(), mats = new Map(), M = {}, small = []; root.add(car); car.add(body);
+const GFAR = /^(Paint|SideL|SideR|HoodArt|RoofArt|Lens.*|Tire|Gloss|Plastic|LampReflector|Bulb|Halo|Tail|Under)$/; // что видно издалека
+function ghostCar(kind) {
+  const V = VEH[kind], own = ghostOwn(), root = new THREE.Group(), car = new THREE.Group(), body = new THREE.Group(), mats = new Map(), M = {}, small = []; root.add(car); car.add(body);
   const names = new Map(Object.entries(V.M).map(([k, m]) => [m, k])); for (const m of V.ext) names.set(m, names.get(m) || 'Lens'); const gm = m => { if (!mats.has(m)) { const q = ghostMat(m, own); mats.set(m, q); if (V.M[names.get(m)] === m) M[names.get(m)] = q; else if (m === V.lensM) M.lens = q; } return mats.get(m); };
   const copy = (o, p) => { if (!o.isMesh || !names.has(o.material)) return; const q = new THREE.Mesh(o.geometry, gm(o.material)); q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.renderOrder = o.material.transparent ? 3 : 0; p.add(q); if (!GFAR.test(names.get(o.material))) small.push(q); };
-  for (const o of V.body.children) copy(o, body); const wheels = V.wheelG.map(({ st, w }) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.copy(st.position); b.scale.copy(w.scale); a.add(b); car.add(a); for (const o of w.children) copy(o, b); return { st: a, w: b }; });
-  return { moto: 0, root, car, body, own, small, wear: (n, ph) => garGhost(M, mats.get(V.plateM), n, ph), lights(br, rev) { M.LampReflector.uniforms.uEm.value.set(1.5, 1.35, 1.1); M.Bulb.uniforms.uEm.value.set(26, 23, 18); M.lens.uniforms.uOn.value = .55; const r = .15 + 2.4 * br; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
-    pose(o) { body.rotation.set(o.px, 0, o.rz); wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = o.steer; w.w.rotation.x = i < 2 ? o.rf : o.rr; }); }, fr: body };
+  for (const o of V.body.children) if (o === V.lid) { const L = new THREE.Group(); L.position.copy(o.position); body.add(L); for (const q of o.children) copy(q, L); } else copy(o, body); const wheels = V.wheelG.map(({ st, w }) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.copy(st.position); b.scale.copy(w.scale); a.add(b); car.add(a); for (const o of w.children) copy(o, b); if (st.children[1]) { const q = new THREE.Group(); q.scale.copy(w.scale); a.add(q); for (const o of st.children[1].children) copy(o, q); } return { st: a, w: b }; });
+  return { moto: 0, kind, root, car, body, own, small, wear: (n, ph) => garGhost(M, mats.get(V.plateM), n, ph, kind), lights(br, rev) { V.sp.lamps(M, M.lens, 1, br, rev); },
+    pose(o) { const c = o.n.cam; camberSet(wheels, c ? c[0] : 0, c ? c[1] : 0, V.sp); body.rotation.set(o.px, 0, o.rz); wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = o.steer; w.w.rotation.x = (i < 2 ? o.rf : o.rr) * WR / V.sp.WR; }); }, fr: body };
 }
 function ghostMoped() {
   const v = buildMoped(MOTO.data), own = ghostOwn(), root = new THREE.Group(), done = new Map(); root.add(v.car); v.car.traverse(o => { if (o.isMesh) { if (!done.has(o.material)) { const s = o.material, m = ghostMat(s, own); for (const k of ['uB', 'uBl', 'uOn', 'uTl']) if (s.uniforms[k]) m.uniforms[k] = s.uniforms[k]; done.set(s, m); } o.material = done.get(o.material); } }); // кости и лампы остаются общими с позой этого мопеда
-  return { moto: 1, root, rig: v.rig, car: v.car, body: v.body, own, small: [], lights: br => v.lights(1, br), pose: (o, dt) => v.pose(dt, o, true, null), fr: v.fr };
+  return { moto: 1, kind: 1, root, rig: v.rig, car: v.car, body: v.body, own, small: [], lights: br => v.lights(1, br), pose: (o, dt) => v.pose(dt, o, true, null), fr: v.fr };
 }
-function ghostGet(moto) {
-  const P = NET.pool[moto]; let g = P.pop(); if (g) { g.root.visible = true; return g; }
+function ghostGet(kind) {
+  const moto = kind === 1, P = NET.pool[kind]; let g = P.pop(); if (g) { g.root.visible = true; return g; }
   if (moto && !MOTO.data) { if (!NET.mw) NET.mw = loadMoped().then(d => { MOTO.data = MOTO.data || d; }).catch(() => { setTimeout(() => NET.mw = null, 8000); }); return null; } // мопед догрузится сам
-  g = moto ? ghostMoped() : ghostCar(); NET.root.add(g.root);
-  { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), NET.mSh || (NET.mSh = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; void main(){ vec2 q=smoothstep(vec2(1.),vec2(.45),abs(v)); gl_FragColor=vec4(0.,0.,.004,.78*q.x*q.y); }' }))); s.scale.set(moto ? .9 : 2.3, 1, moto ? 2.2 : 4.9); s.position.y = .03; g.car.add(s); } // тень под машиной
+  if (kind === 2 && !VEH[2]) { if (!NET.bw) NET.bw = needBmw().catch(() => { setTimeout(() => NET.bw = null, 8000); }); return null; }
+  g = moto ? ghostMoped() : ghostCar(kind); NET.root.add(g.root);
+  { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), NET.mSh || (NET.mSh = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; void main(){ vec2 q=smoothstep(vec2(1.),vec2(.45),abs(v)); gl_FragColor=vec4(0.,0.,.004,.78*q.x*q.y); }' }))); s.scale.set(moto ? .9 : kind ? 2.6 : 2.3, 1, moto ? 2.2 : kind ? 5.9 : 4.9); s.position.y = .03; g.car.add(s); } // тень под машиной
   const D = [1.2, 2.4, 4, 6, 9, 13, 18, 24, 31], C = 9, geo = new THREE.BufferGeometry(), ix = [], uv = []; D.forEach((d, i) => { for (let j = 0; j < C; j++) { const h = (j / (C - 1) * 2 - 1) * 1.15; uv.push(h, d); if (i < D.length - 1 && j < C - 1) { const a = i * C + j; ix.push(a, a + C, a + 1, a + 1, a + C, a + C + 1); } } }); // пятно света от фар на снегу
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(uv.length / 2 * 3), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); g.beam = new THREE.Mesh(geo, NET.mBm || (NET.mBm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; void main(){ float d=v.y,I=exp(-v.x*v.x*2.6)*smoothstep(1.15,.75,abs(v.x))*mix(.42,1.,smoothstep(1.5,11.,d))*smoothstep(1.2,2.6,d)*smoothstep(31.,18.,d)*3.7/(1.+d*d/260.); gl_FragColor=vec4(vec3(1.,.80,.50)*I*.55*(.64/d+.24)/1.24,1.); }' }))); g.beam.frustumCulled = false; g.root.add(g.beam); return g;
@@ -118,7 +120,7 @@ function netFrame(dt) { // раз в кадр: сдвинуть чужие ма�
 function ghostShow(o, dt, near = true) { // показать одну машину, игрока или встречную (traffic.js): свет, следы, пыль, звук
     const n = o.n, age = o.age, pz = n.f & FL.pause, R = world.road, kk = q => 1 - Math.exp(-dt * q); o.d = Math.hypot(o.x - car.x, o.z - car.z);
     if (!near || o.d > NSEE) { netDrop(o); o.s = n.s; o.gy = null; snd.other(o.id, null); return; }
-    const mt = n.f & FL.moto ? 1 : 0; if (o.v && o.v.moto !== mt) netDrop(o); if (!o.v) { o.v = ghostGet(mt); o.gy = null; o.cut = 1; } const g = o.v; if (!g) return;
+    const kd = n.f & FL.moto ? 1 : n.f & FL.bmw ? 2 : 0, mt = kd === 1, dm = kd ? BMW : SEM; if (o.v && o.v.kind !== kd) netDrop(o); if (!o.v) { o.v = ghostGet(kd); o.gy = null; o.cut = 1; } const g = o.v; if (!g) return;
     R.ensure(n.s + 200); const p = R.find(o.x, o.z, Math.abs(o.s - n.s) > 20 ? n.s : o.s), sh = Math.sin(o.h), ch = Math.cos(o.h), cr = Math.cos(o.h - p.h), sr = Math.sin(o.h - p.h); o.s = p.s; o.u = p.u; const vf = n.vx * sh + n.vz * ch, vl = n.vx * ch - n.vz * sh; o.beta = o.sp > 2.5 && vf > 0 ? Math.atan2(vl, vf) : 0;
     let y = 0, tp = 0, tl = 0; if (Math.abs(p.u) < 3) y = Road.prof(p.u, p.s); else for (let i = 0; i < 4; i++) { const xw = i % 2 ? -.69 : .69, zw = i < 2 ? 1.212 : -1.212, a = Road.tread(p.u + xw * cr + zw * sr, p.s + zw * cr - xw * sr); y += a / 4; tp -= a * Math.sign(zw) / 4.85; tl += a * Math.sign(xw) / 2.76; }
     if (o.gy === null) { o.gy = y; o.tp = tp; o.tl = tl; } o.gy += (y - o.gy) * kk(16); o.tp += (tp - o.tp) * kk(12); o.tl += (tl - o.tl) * kk(12);
@@ -126,10 +128,10 @@ function ghostShow(o, dt, near = true) { // показать одну машин
     const c = g.car; c.position.set(o.x, R.y(p.s) + o.gy + .012, o.z); c.rotation.set(-(R.y(p.s + 1.2) - R.y(Math.max(0, p.s - 1.2))) / 2.4 * cr + clamp(o.tp, -.35, .35), o.h, clamp(o.tl, -.35, .35), 'YXZ'); g.pose(o, Math.max(dt, .001)); g.lights(n.f & FL.brk ? 1 : 0, n.f & FL.rev ? 1 : 0); c.updateMatrixWorld(true);
     const w = g.own; w.uCarInv.value.copy(g.fr.matrixWorld).invert(); w.uCarC.value.copy(c.position); w.uTint.value.fromArray(n.tint); const ph = o.npc ? null : shOf(o); if (!mt && (g.look !== n.look || g.ph !== ph)) { g.look = n.look; g.ph = ph; g.wear(n, ph); } const A = w.uAmb.value.set(0, 0, 0); for (let i = 0; i < NL; i++) { const L = U.uLP.value[i]; A.addScaledVector(U.uLC.value[i], L.w / ((L.x - o.x) ** 2 + (L.y - c.position.y) ** 2 + (L.z - o.z) ** 2 + 60) * .75); }
     const far = o.d > 70; if (g.far !== far) { g.far = far; for (const q of g.small) q.visible = !far; }
-    if (g.beam.visible = o.d < 170 && Math.abs(p.u) < 7) { const P = g.beam.geometry.attributes.position, T = g.beam.geometry.attributes.uv, nose = mt ? .5 : 1.95; for (let i = 0; i < P.count; i++) { const d = T.getY(i), l = T.getX(i) * d, x = o.x + sh * (d + nose) + ch * l, z = o.z + ch * (d + nose) - sh * l, r = R.find(x, z, p.s + d * cr); P.setXYZ(i, x - o.x, R.y(r.s) + Road.prof(r.u, r.s) + .035 - c.position.y, z - o.z); } P.needsUpdate = true; g.beam.position.copy(c.position); }
+    if (g.beam.visible = o.d < 170 && Math.abs(p.u) < 7) { const P = g.beam.geometry.attributes.position, T = g.beam.geometry.attributes.uv, nose = mt ? .5 : dm.lamp[2]; for (let i = 0; i < P.count; i++) { const d = T.getY(i), l = T.getX(i) * d, x = o.x + sh * (d + nose) + ch * l, z = o.z + ch * (d + nose) - sh * l, r = R.find(x, z, p.s + d * cr); P.setXYZ(i, x - o.x, R.y(r.s) + Road.prof(r.u, r.s) + .035 - c.position.y, z - o.z); } P.needsUpdate = true; g.beam.position.copy(c.position); }
     // следы и снежная пыль
     const T0 = 4 + o.slot * 2; if (o.cut) { o.cut = 0; world.trail.last[T0] = world.trail.last[T0 + 1] = null; }
-    if (dt > 0 && o.d < 90 && run && !pz) (mt ? [[0, -MOTO.base]] : [[1, RA], [-1, RA]]).forEach(([sx, z], i) => { const x = o.x + ch * sx * TR + sh * z, zz = o.z - sh * sx * TR + ch * z, r = R.find(x, zz, p.s), y = R.y(r.s) + Road.prof(r.u, r.s); world.addTrail(T0 + i, x, y + .014, zz, ch, -sh, .16 + .30 * Math.min(1, o.sl));
+    if (dt > 0 && o.d < 90 && run && !pz) (mt ? [[0, -MOTO.base]] : [[1, dm.RA], [-1, dm.RA]]).forEach(([sx, z], i) => { const tr = dm.TR + dm.XC, x = o.x + ch * sx * tr + sh * z, zz = o.z - sh * sx * tr + ch * z, r = R.find(x, zz, p.s), y = R.y(r.s) + Road.prof(r.u, r.s); world.addTrail(T0 + i, x, y + .014, zz, ch, -sh, .16 + .30 * Math.min(1, o.sl));
       let k = dt * 70 * clamp(o.sl * 1.2 + (o.sp > 9 ? .12 : 0), 0, 1.3) * smooth(90, 50, o.d) + Math.random() | 0; const sp = clamp(n.ww - vf, 0, 20); while (k-- > 0) world.puff(x, y + .1, zz, n.vx * .45 - sh * sp * .35 + (Math.random() - .5) * 1.5, .7 + Math.random() * 1.1 + o.sl * .7, n.vz * .45 - ch * sp * .35 + (Math.random() - .5) * 1.5, .5 + Math.random() * .5, .16 + .30 * o.sl, .9 + Math.random() * 1.3); });
     // звук: тише с расстоянием, слева или справа от того, куда смотрит камера
     if (o.d < 90 && !pz && run) { nt1.set(1, 0, 0).applyQuaternion(cam.quaternion); snd.other(o.id, { d: o.d, pan: clamp((nt1.x * (o.x - cam.position.x) + nt1.z * (o.z - cam.position.z)) / (o.d + 4), -.8, .8), rpm: mt ? 900 + n.rpm * 1.25 : n.rpm, slip: o.sl, cock: G.cam === 0 && !car.moto }, S); } else snd.other(o.id, null);
@@ -137,7 +139,7 @@ function ghostShow(o, dt, near = true) { // показать одну машин
 // Столкновения: каждый игрок считает удар по своей машине, а чужую толкает сам (kx, kz), пока не придёт ответ по сети. Машина на паузе стоит как вкопанная. Только что появившиеся рядом проезжают друг сквозь друга, пока не разъедутся
 function netObs(out) {
   for (const o of [...(NET.on && S.hit ? NET.all.values() : []), ...trCars()]) { const n = o.n, pz = n.f & FL.pause; if (!o.v || o.d > 14) { if (o.d > 14) o.clear = 1; continue; } if (!(n.f & FL.hit) || o.age > (pz ? 75000 : o.sp < 1 ? 3000 : 900)) continue;
-    o.ob.hitN = 0; const mt = o.v.moto, sh = Math.sin(o.h), ch = Math.cos(o.h); (mt ? [-.5, .5] : [-1.24, -.42, .42, 1.24]).forEach((z, i) => { const b = o.ob[i] || (o.ob[i] = { kind: 'car', y: 0 }); b.x = o.x + sh * z; b.z = o.z + ch * z; b.r = mt ? .34 : .79; b.m = pz ? 0 : mt ? 420 : MASS; b.vx = n.vx + o.kx; b.vz = n.vz + o.kz; b.who = o; b.off = 0; b.set = o.ob; });
+    o.ob.hitN = 0; const mt = o.v.moto, bw = o.v.kind === 2, sh = Math.sin(o.h), ch = Math.cos(o.h); (mt ? [-.5, .5] : bw ? [-1.60, -.53, .53, 1.52] : [-1.24, -.42, .42, 1.24]).forEach((z, i) => { const b = o.ob[i] || (o.ob[i] = { kind: 'car', y: 0 }); b.x = o.x + sh * z; b.z = o.z + ch * z; b.r = mt ? .34 : bw ? .91 : .79; b.m = pz ? 0 : mt ? 420 : MASS; b.vx = n.vx + o.kx; b.vz = n.vz + o.kz; b.who = o; b.off = 0; b.set = o.ob; });
     if (!o.clear) { const a = Math.sin(car.h), c = Math.cos(car.h); if (o.ob.some(b => { const x = b.x - car.x, z = b.z - car.z, lx = x * c - z * a, lz = x * a + z * c; return Math.hypot(lx - clamp(lx, -car.hw, car.hw), lz - clamp(lz, -car.hl, car.hl)) < b.r + .05; })) continue; o.clear = 1; } out.push(...o.ob); }
 }
 
