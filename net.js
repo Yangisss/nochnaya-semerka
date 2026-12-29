@@ -54,7 +54,8 @@ async function netEnter(code, open, first) {
 }
 function netHello() { // после каждого подключения: сервер сам уберёт игрока, если связь оборвётся
   NET.me.onDisconnect().remove(); if (NET.box) NET.box.onDisconnect().remove().catch(() => { }); if (NET.open) { NET.reg.onDisconnect().remove(); NET.reg.set(firebase.database.ServerValue.TIMESTAMP).catch(() => { }); } NET.last = ''; netTick(); }
-const netSay = () => ({ n: S.name, s: Math.round(srv()) + ',' + (NET.last = netPack()) });
+const NLEN = 200, netSay = () => { // правила базы пускают не больше 200 знаков: если пешком с музыкой и фото вышло длиннее, без фото и музыки строка всё равно уйдёт
+  const t = Math.round(srv()) + ','; let q = NET.last = netPack(); if (t.length + q.length > NLEN) { const p = q.split(';'); q = p[1] ? p[0] + ';' + p[1] : p[0]; if (t.length + q.length > NLEN) q = p[0]; } return { n: S.name, s: t + q }; };
 function netTick() {
   if (!NET.on || !NET.up) return; const now = performance.now(), dt = now - NET.sentAt, q = netPack(), still = G.mode !== 'drive' || q === NET.last; if (G.mode === 'drive') NET.hid = now; else if (now - NET.hid > 15 * 60000) return netKick('Вы долго стояли на паузе и вышли из комнаты.');
   const wait = still && q === NET.last ? G.mode === 'drive' ? 700 : 5000 : NET.all.size ? 0 : 2500; if (dt < wait) return; NET.sentAt = now; NET.me.set(netSay()).catch(e => { if (/permission/i.test(e.code || e.message)) netKick(netErr(e)); });
