@@ -124,6 +124,10 @@
 
 Своя станция из файла записана в `snd/radio.js`: имя, частота, файл. Сейчас там «Стритуха». Код радио в `radio.js`.
 
+## Модели
+
+BMW E38 для Blender лежит в [models/bmw_e38](models/bmw_e38). В игру пока не подключена.
+
 ## Звуки
 
 - Мотор: [Lada 2101 - engine and exhaust sound](https://commons.wikimedia.org/wiki/File:Lada_2101_-_engine_and_exhaust_sound_(YouTube_yh69aBgYD30).opus), Adrian _ (Adrijen), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), нарезана на кольца и обработана.
