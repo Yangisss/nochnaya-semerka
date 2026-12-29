@@ -3,6 +3,9 @@
 const FA = 1.212, RA = -1.212, WR = .286, TR = .690;
 const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDay: { value: 0 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху; uTint: цвет кузова
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const CAMB = [-15, 5]; // пределы развала в градусах: минус — колёса домиком, верх внутрь
+function camberSet(wheels, f, r) { // развал: колесо наклоняется вокруг точки у дороги и встаёт на край шины, а не тонет в снегу. Порядок колёс как в buildCar
+  wheels.forEach(({ st }, i) => { const sx = i % 2 ? -1 : 1, a = -(i < 2 ? f : r) * Math.PI / 180; st.rotation.z = sx * a; st.position.x = sx * (TR - .6 * WR * Math.sin(a)); st.position.y = WR + .085 * Math.abs(Math.sin(a)) - WR * (1 - Math.cos(a)); }); }
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
 
@@ -238,6 +241,7 @@ function buildCar(data, mir) {
       [0, o.hi, o.hb > .2, 0, 0, 1, rpm < 500].forEach((on, i) => { lampQ[i].visible = !!on; });
       const d = new Date(), mm = d.getMinutes() + d.getSeconds() / 60; ch[0].rotation.z = -(d.getHours() % 12 + mm / 60) * Math.PI / 6; ch[1].rotation.z = -mm * Math.PI / 30; },
     wipe(ph) { const a = -1.72 * Math.sin(ph * Math.PI) ** 2; for (const g of wp) g.quaternion.setFromAxisAngle(wAxis, a); },
+    camber(f, r) { camberSet(wheels, f, r); },
     wheels(steer, f, r) { wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = steer; w.w.rotation.x = i < 2 ? f : r; }); },
     drawNav(dir, dist, sp, sharp) { const g = gN; g.fillStyle = '#0a1016'; g.fillRect(0, 0, 384, 216); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 19; g.lineJoin = 'round';
       g.save(); g.translate(92, 112); if (dir < 0) g.scale(-1, 1); if (!dir) { g.beginPath(); g.moveTo(0, 64); g.lineTo(0, -28); g.stroke(); g.beginPath(); g.moveTo(-32, -20); g.lineTo(0, -72); g.lineTo(32, -20); g.fill(); } else { const k = clamp(sharp, .4, 1.6); g.beginPath(); g.moveTo(26, 64); g.lineTo(26, 14); g.quadraticCurveTo(26, -24 + k * 9, -16, -28 + k * 18); g.stroke(); g.translate(-18, -28 + k * 18); g.rotate(.65 - k * .5); g.beginPath(); g.moveTo(-42, 0); g.lineTo(8, -31); g.lineTo(8, 31); g.fill(); } g.restore();

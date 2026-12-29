@@ -6,16 +6,17 @@ const NMAX = 8, NRATE = 100, NSEE = 260, NCODE = /^\d{6}$/; // игроков в
 const TINT = [['Белый', [1, 1, 1]], ['Вишня', [.50, .07, .08]], ['Синий', [.10, .22, .60]], ['Зелёный', [.10, .36, .20]], ['Жёлтый', [.95, .66, .12]], ['Чёрный', [.07, .07, .08]]];
 let srvB = Date.now() - performance.now(); const srv = () => srvB + performance.now() + NET.off, // время сервера; performance.now идёт ровно, а Date.now скачет на целую миллисекунду
   others = () => [...NET.all.values()];
-const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 128 };
+const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 128 }; // с 256 идут 12 бит развала: по 6 на перед и зад, шаг полградуса
+const camPack = () => ((Math.round(-S.camF * 2) & 63) | (Math.round(-S.camR * 2) & 63) << 6) << 8, camUnpack = f => [f >> 8, f >> 14].map(v => { v &= 63; return clamp(-(v > 31 ? v - 64 : v) / 2, ...CAMB) || 0; });
 
 // ---------- Состояние машины одной строкой ----------
 function netPack() {
-  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0, mus = musPack();
+  const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0) | camPack(), run = G.mode === 'drive' ? 1 : 0, mus = musPack();
   return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack() + mus + shPack(mus);
 }
 function netParse(q) { // чужим данным не верим: всё, что не похоже на число, отбрасываем
   const [q0, mu, ph] = String(q).split(';'), a = q0.split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
-  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null, mus: musParse(mu), ph: shParse(ph) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
+  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), cam: camUnpack(f), look: col, ft: null, mus: musParse(mu), ph: shParse(ph) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
 }
 
 // ---------- Вход и выход ----------
@@ -93,7 +94,7 @@ function ghostCar() {
   const copy = (o, p) => { if (!o.isMesh || !names.has(o.material)) return; const q = new THREE.Mesh(o.geometry, gm(o.material)); q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.renderOrder = o.material.transparent ? 3 : 0; p.add(q); if (!GFAR.test(names.get(o.material))) small.push(q); };
   for (const o of V.body.children) copy(o, body); const wheels = V.wheelG.map(({ st, w }) => { const a = new THREE.Group(), b = new THREE.Group(); a.position.copy(st.position); b.scale.copy(w.scale); a.add(b); car.add(a); for (const o of w.children) copy(o, b); return { st: a, w: b }; });
   return { moto: 0, root, car, body, own, small, wear: (n, ph) => garGhost(M, mats.get(V.plateM), n, ph), lights(br, rev) { M.LampReflector.uniforms.uEm.value.set(1.5, 1.35, 1.1); M.Bulb.uniforms.uEm.value.set(26, 23, 18); M.lens.uniforms.uOn.value = .55; const r = .15 + 2.4 * br; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); },
-    pose(o) { body.rotation.set(o.px, 0, o.rz); wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = o.steer; w.w.rotation.x = i < 2 ? o.rf : o.rr; }); }, fr: body };
+    pose(o) { const c = o.n.cam; camberSet(wheels, c ? c[0] : 0, c ? c[1] : 0); body.rotation.set(o.px, 0, o.rz); wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = o.steer; w.w.rotation.x = i < 2 ? o.rf : o.rr; }); }, fr: body };
 }
 function ghostMoped() {
   const v = buildMoped(MOTO.data), own = ghostOwn(), root = new THREE.Group(), done = new Map(); root.add(v.car); v.car.traverse(o => { if (o.isMesh) { if (!done.has(o.material)) { const s = o.material, m = ghostMat(s, own); for (const k of ['uB', 'uBl', 'uOn', 'uTl']) if (s.uniforms[k]) m.uniforms[k] = s.uniforms[k]; done.set(s, m); } o.material = done.get(o.material); } }); // кости и лампы остаются общими с позой этого мопеда

@@ -4,7 +4,7 @@ const GAR = { on: 0, slot: 'l', img: {}, cv: {}, sets: {}, dirty: new Set(), db:
 const STYLES = ['Пламя', 'Жека', 'Чистый'], RIMS = [['Сталь', [.60, .59, .56]], ['Белые', [.80, .80, .78]], ['Чёрные', [.02, .02, .022]], ['Золото', [.62, .36, .07]], ['Красные', [.50, .02, .02]], ['Розовые', [.60, .06, .28]], ['Голубые', [.05, .35, .75]]];
 // место: название, материал, размер холста, как повернуть, чтобы фото читалось снаружи; на бортах 1 точка = 2 мм
 const SLOT = { l: ['Левый борт', 'SideL', 2050, 400, -1, 1], r: ['Правый борт', 'SideR', 2050, 400, 1, 1], h: ['Капот', 'HoodArt', 1024, 818, 1, 1], t: ['Крыша', 'RoofArt', 1024, 1024, -1, 1] };
-const VIEWS = { l: [1.45, 1.15, 4.3], r: [-1.45, 1.15, 4.3], h: [.35, 2.3, 4.6], t: [2.75, 3.1, 4.8], f: [.75, 1.3, 5.4] }; // откуда смотрит камера: поворот, высота, расстояние
+const VIEWS = { l: [1.45, 1.15, 4.3], r: [-1.45, 1.15, 4.3], h: [.35, 2.3, 4.6], t: [2.75, 3.1, 4.8], f: [.75, 1.3, 5.4], cf: [.42, .6, 3.6], cr: [2.72, .6, 3.6] }; // откуда смотрит камера: поворот, высота, расстояние
 const PPM = { l: 500, r: 500, h: 711, t: 853 }; // точек холста на метр кузова
 const PH0 = () => ({ s: 100, x: 0, y: 0, a: 0, z: 0, f: 0, b: 0 }), PMAX = 1600; // масштаб, сдвиг, поворот, на весь борт, зеркально, ярче
 
@@ -52,7 +52,7 @@ function garDo() { // раз в кадр: перерисовать только 
     if (!GAR.cv[k]) GAR.cv[k] = garTex(garCv(SLOT[k][2], SLOT[k][3])); garPaint(GAR.cv[k].image, k, S.sty, img, S.ph[k], GAR.on && GAR.edit === k); GAR.cv[k].needsUpdate = true; m.uPh.value = GAR.cv[k]; }
   GAR.dirty.clear(); }
 function garApply(k) { // что перерисовать после настройки k
-  if (k === 'col') { S.clr = ''; save(); } if (!k || k === 'col' || k === 'clr') UC.uTint.value.fromArray(garTint()); if (!k || k === 'rim') VEH[0] && VEH[0].M.Rim.uniforms.uBase.value.fromArray((RIMS[S.rim] || RIMS[0])[1]);
+  if (k === 'col') { S.clr = ''; save(); } if (!k || k === 'col' || k === 'clr') UC.uTint.value.fromArray(garTint()); if (!k || k === 'camF' || k === 'camR') VEH[0] && VEH[0].camber(clamp(+S.camF || 0, ...CAMB), clamp(+S.camR || 0, ...CAMB)); if (!k || k === 'rim') VEH[0] && VEH[0].M.Rim.uniforms.uBase.value.fromArray((RIMS[S.rim] || RIMS[0])[1]);
   if (!k || k === 'sty') for (const q of [...Object.keys(SLOT), 'plate']) GAR.dirty.add(q); else if (k === 'plate') GAR.dirty.add('plate'); else if (k.startsWith('ph.')) GAR.dirty.add(k.split('.')[1]); }
 
 // ---- Фотографии: уменьшаются и лежат только в этом браузере ----
@@ -81,9 +81,10 @@ function drawGar() {
       + `<div class="tools">${Object.entries(TOOL).map(([q, n]) => `<button data-tool="${q}">${n}</button>`).join('')}</div>` + (isSide(k) ? ROW(['Где', seg(p + 'z', [[0, 'На дверях'], [1, 'На весь борт']])]) : '') : '')
     + `<h3>Кузов и колёса</h3><div class="row"><span id="gcl">Цвет</span><div class="sws" role="group" aria-labelledby="gcl">${swatch('col', TINT, hex ? -1 : S.col)}<label class="sw own" title="Свой цвет"><input type="color" id="gclr" aria-label="Свой цвет" value="${hex ? S.clr : '#8a2be2'}"></label></div></div>`
     + `<div class="row"><span id="grm">Диски</span><div class="sws" role="group" aria-labelledby="grm">${swatch('rim', RIMS, S.rim)}</div></div>`
+    + [['Развал спереди', rng_('camF', ...CAMB, '°', .5)], ['Развал сзади', rng_('camR', ...CAMB, '°', .5)]].map(ROW).join('')
     + `<div class="row"><label for="gpl">Номер</label><input id="gpl" maxlength="10" autocomplete="off" spellcheck="false" placeholder="${S.sty === 1 ? 'Жигули' : '128-97 ОЕ'}" value="${esc(S.plate)}"></div>`
     + '<h3>Фото в онлайне</h3>' + ROW(['Мои фото видят другие', seg('phs', YN)]) + ROW(['Видеть чужие фото', seg('phg', YN)])
-    + '<p>В онлайне игроки в вашей комнате видят стиль, цвет, диски и ваши фото на машине. Номер видите только вы. Фото хранятся в этом браузере, а другим уходят уменьшенными и в базе не остаются.</p><button class="txt" data-gar="zero">Вернуть всё как было</button>';
+    + '<p>В онлайне игроки в вашей комнате видят стиль, цвет, диски, развал и ваши фото на машине. Номер видите только вы. Фото хранятся в этом браузере, а другим уходят уменьшенными и в базе не остаются.</p><button class="txt" data-gar="zero">Вернуть всё как было</button>';
 }
 function garTool(t) {
   const k = GAR.slot, img = garPic(k), p = S.ph[k]; if (!img) return; const b = garShape(document.createElement('canvas').getContext('2d'), k, p.z && isSide(k)), B = garBox(k, img, PH0(), b), rot = Math.abs(p.a) % 180 > 45 && Math.abs(p.a) % 180 < 135, w = rot ? B.h : B.w, h = rot ? B.w : B.h;
@@ -92,7 +93,7 @@ function garClick(b) {
   const d = b.dataset; if (d.slot) { garSlot(d.slot); const q = document.querySelector(`[data-slot="${d.slot}"]`); q && q.focus({ preventScroll: true }); return true; } if (d.tool) { garTool(d.tool); return true; } if (!d.gar) { if (tab === 'gar' && d.k) { if (d.k.startsWith('ph.')) garEdit(GAR.slot); garLook(d.k.startsWith('ph.') ? GAR.slot : d.k === 'rim' ? 'l' : GAR.view, 1); } return false; }
   if (d.gar === 'add') $('gf').click(); else if (d.gar === 'del') { garDel(GAR.slot); draw(); } else if (d.gar === 'car') setVeh(0).then(() => { garSee(); draw(); });
   else if (d.gar === 'copy') { const o = GAR.slot === 'l' ? 'r' : 'l', c = GAR.img[GAR.slot]; GAR.img[o] = c; S.ph[o] = { ...S.ph[GAR.slot] }; save(); garApply('ph.' + o); garDb('readonly', s => s.get(GAR.slot)).then(b => b && garDb('readwrite', s => s.put(b, o))).catch(() => { }); garSlot(o); }
-  else if (d.gar === 'zero') { if (Object.keys(GAR.img).length && !confirm('Убрать все фото и вернуть обычную семёрку?')) return true; for (const k in SLOT) garDel(k); S.sty = S.col = S.rim = 0; S.clr = S.plate = ''; save(); garApply(); draw(); } return true;
+  else if (d.gar === 'zero') { if (Object.keys(GAR.img).length && !confirm('Убрать все фото и вернуть обычную семёрку?')) return true; for (const k in SLOT) garDel(k); S.sty = S.col = S.rim = S.camF = S.camR = 0; S.clr = S.plate = ''; save(); garApply(); draw(); } return true;
 }
 function garSlot(k) { GAR.slot = k; garLook(k); if (garPic(k)) garEdit(k); draw(); }
 function garEdit(k) { const was = GAR.edit; GAR.edit = k; clearTimeout(GAR.et); if (k) GAR.et = setTimeout(() => garEdit(null), 2600); for (const q of [was, k]) if (q) GAR.dirty.add(q); } // рамка с точками видна, пока фото правят
@@ -141,7 +142,7 @@ function garInit() {
   GAR.blank = garTex(garCv(2, 2)); const w = garCv(2, 2), g = w.getContext('2d'); g.fillStyle = '#e7e6e1'; g.fillRect(0, 0, 2, 2); GAR.plain = garTex(w); const M = VEH[0].M; GAR.base = {}; for (const k in SLOT) { GAR.base[k] = M[SLOT[k][1]].uniforms.uMap.value; M[SLOT[k][1]].uniforms.uPh.value = GAR.blank; } GAR.plate0 = VEH[0].plateM.uniforms.uMap.value;
   $('gar').onclick = () => { from = 'menu'; tab = 'gar'; showPanel('Гараж', 'Готово'); };
   $('panel').addEventListener('change', e => { if (e.target.id !== 'gf' || !e.target.files[0]) return; garAdd(GAR.slot, e.target.files[0]); });
-  $('panel').addEventListener('input', e => { const t = e.target; if (t.id === 'gclr') { S.clr = t.value; save(); garApply('clr'); for (const b of document.querySelectorAll('[data-k="col"]')) b.setAttribute('aria-pressed', 'false'); } else if (t.id === 'gpl') { S.plate = t.value.slice(0, 10); save(); garApply('plate'); if (GAR.view !== 'f') garLook(); } });
+  $('panel').addEventListener('input', e => { const t = e.target; if (t.id === 'gclr') { S.clr = t.value; save(); garApply('clr'); for (const b of document.querySelectorAll('[data-k="col"]')) b.setAttribute('aria-pressed', 'false'); } else if (t.dataset.k === 'camF' || t.dataset.k === 'camR') garLook(t.dataset.k === 'camF' ? 'cf' : 'cr', 1); else if (t.id === 'gpl') { S.plate = t.value.slice(0, 10); save(); garApply('plate'); if (GAR.view !== 'f') garLook(); } });
   const c = $('c'); c.addEventListener('pointerdown', garDown); c.addEventListener('pointermove', garMove); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, garUp); c.addEventListener('wheel', garWheel, { passive: true });
   garLoad();
 }
