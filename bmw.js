@@ -8,6 +8,10 @@ const BMW = { kind: 2, FA: 1.465, RA: -1.465, WR: .335, TR: .897, XC: -.119, HW:
     win: 'bar(.94,1.305,q.y,.012)*smoothstep(.71,.68,abs(q.x)+(q.y-.925)*.30)', rear: '.35*bar(1.,1.295,q.y,.02)*smoothstep(.62,.57,abs(q.x))',
     door: 'float y=bar(.93,1.305,q.y,.012), f=.62-(q.y-.92)*1.05, r=-1.31+(q.y-.94)*.95; return y*(bar(-.262,f,q.z,.014)+.5*bar(r,-.325,q.z,.014));',
     gv: '.34,.955,.37', gc: '.80,.86,1.', rv: '-.055,.813,.20', rc: '.22,.40,1.', strip: 'lp.y>1.29&&lp.y<1.36&&lp.z>.15&&lp.z<.34&&abs(lp.x)<.66', trim: 'lp.y>.55&&lp.y<1.45&&abs(lp.z+.45)<1.27&&dot(ln,vec3(lp.x,(lp.y-1.)*.8,(lp.z+.40)*.50))<0.&&abs(lp.x)<.80', trimC: '.085,.086,.090',
+    kit: `vec4 ph=vec4(0.); { vec3 am=abs(normalize(vM)); vec2 a1=vec2((lp.z+2.6)/5.1,(lp.y-.2)/.8),a2=vec2((lp.x+.8)/1.6,1.-(lp.z-.92)/1.3),a3=vec2((lp.x+.64)/1.28,(lp.z+1.22)/1.52);
+      vec4 L=texture2D(uPhL,a1),R=texture2D(uPhR,a1),H=texture2D(uPhH,a2),T=texture2D(uPhT,a3); vec2 e1=step(abs(a1-.5),vec2(.5)),e2=step(abs(a2-.5),vec2(.5)),e3=step(abs(a3-.5),vec2(.5));
+      ph=(lp.x>0.?L:R)*e1.x*e1.y*step(.45,am.x)*step(.70,abs(lp.x))*(1.-step(.5,lp.z)*step(lp.z,.75)*step(.905,lp.y)); // без зеркала
+      ph=mix(ph,H,e2.x*e2.y*step(.55,am.y)*step(.62,lp.y)); ph=mix(ph,T,e3.x*e3.y*step(.5,am.y)*step(1.27,lp.y)); } `, // те же места, что KB в garage.js
     arch: ['.97', '1.97'], back: '-2.42,-2.58', snow: ['1.45,2.30', '.72,.92'] },
   lamps(M, lens, h, brake, rev) { M.Halo.uniforms.uEm.value.set(3.2 * h, 3.2 * h, 2.6 * h); M.Bulb.uniforms.uEm.value.set(5 * h, 5 * h, 4.6 * h); M.LampReflector.uniforms.uEm.value.set(.10 * h, .10 * h, .09 * h); M.Bowl.uniforms.uEm.value.set(.03 * h, .03 * h, .026 * h); lens.uniforms.uOn.value = .04 * h; M.Tail.uniforms.uEm.value.set(.35 * h + 4.2 * brake, .10 * h + 2.4 * rev, 0); },
   lay(g, i, k, ws) { // стекло гнутое: щётка наклоняется, чтобы идти по нему, а не сквозь него
