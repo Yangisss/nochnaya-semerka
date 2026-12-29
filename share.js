@@ -2,7 +2,7 @@
 // и получает их по частям через свой ящик в базе (online/rtc/КОД/КОМУ, тот же, что знакомит голоса), поэтому правила Firebase менять не нужно.
 'use strict';
 const SH = { key: '', data: '', sig: '', job: 0, no: 0, ids: new WeakMap(), idn: 0, got: new Map(), ask: new Map(), out: [], run: 0, sent: new Map(), err: 0, said: 0 };
-const SHSZ = { l: [1360, 265], r: [1360, 265], h: [560, 447], t: [520, 520] }, SHMAX = 52000, SHJPG = 44000, SHMSK = 14000, SHPART = 15000, SHN = 24; // размер картинки в сети, пределы в байтах на одно место (WebP, JPEG, маска), знаков в одном письме, писем в наборе
+const SHSZ = { l: [1360, 265], r: [1360, 265], h: [560, 447], t: [520, 520] }, SHSZB = { l: [1360, 213], r: [1360, 213], h: [560, 455], t: [480, 570] }, SHMAX = 52000, SHJPG = 44000, SHMSK = 14000, SHPART = 15000, SHN = 24; // размер картинки в сети, пределы в байтах на одно место (WebP, JPEG, маска), знаков в одном письме, писем в наборе
 const shImgId = i => { if (!SH.ids.has(i)) SH.ids.set(i, ++SH.idn); return SH.ids.get(i); };
 const shHash = s => { let a = 0x811c9dc5, b = 0x1b873593; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b) + 1 | 0; } return ((a >>> 0) * 4096 + (b >>> 20)).toString(36).padStart(9, '0').slice(-9); };
 const shB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = no; r.readAsDataURL(b); });
@@ -10,8 +10,8 @@ const shB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onloa
 // ---------- Свои фото: уменьшить и сложить в одну строку ----------
 const shBlob = (s, type, q) => new Promise(r => s.toBlob(r, type, q));
 const shSize = (c, W, H) => { const s = garCv(Math.round(W), Math.round(H)), g = s.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, s.width, s.height); return s; };
-async function shEncode(c, k) { // чем сложнее фото, тем сильнее сжимаем, пока не влезет. Ответ: { место: картинка } или null
-  const [W, H] = SHSZ[k]; for (const [q, z] of [[.8, 1], [.62, 1], [.6, .75], [.5, .55], [.4, .4], [.3, .3]]) { const b = await shBlob(shSize(c, W * z, H * z), 'image/webp', q); if (b && b.size <= SHMAX) return { [k]: await shB64(b) }; if (!b || b.type !== 'image/webp') break; }
+async function shEncode(c, k, Z = SHSZ) { // чем сложнее фото, тем сильнее сжимаем, пока не влезет. Ответ: { место: картинка } или null
+  const [W, H] = Z[k]; for (const [q, z] of [[.8, 1], [.62, 1], [.6, .75], [.5, .55], [.4, .4], [.3, .3]]) { const b = await shBlob(shSize(c, W * z, H * z), 'image/webp', q); if (b && b.size <= SHMAX) return { [k]: await shB64(b) }; if (!b || b.type !== 'image/webp') break; }
   // Safari на iPhone, iPad и Mac не сжимает в WebP и отдаёт тяжёлый PNG. Там шлём JPEG, а прозрачность отдельной маленькой маской: места lj и lm вместо l
   for (const [q, z] of [[.8, 1], [.62, 1], [.55, .75], [.45, .55], [.4, .4], [.3, .3]]) {
     const s = shSize(c, W * z, H * z), g = s.getContext('2d'), I = g.getImageData(0, 0, s.width, s.height), D = I.data, m = garCv(s.width, s.height), mg = m.getContext('2d'), A = mg.createImageData(s.width, s.height), M = A.data; let hole = 0, n = 1, r = 0, v = 0, b = 0;
@@ -20,8 +20,8 @@ async function shEncode(c, k) { // чем сложнее фото, тем сил
     const J = await shBlob(s, 'image/jpeg', q); if (!J || J.size > SHJPG) continue; if (!hole) return { [k]: await shB64(J) }; const N = await shBlob(shSize(m, W * z / 2, H * z / 2), 'image/jpeg', .7); if (N && N.size <= SHMSK) return { [k + 'j']: await shB64(J), [k + 'm']: await shB64(N) };
   } return null; }
 async function shBake() {
-  const L = S.phs && S.phq ? Object.keys(SLOT).filter(k => GAR.img[k]) : [], sig = L.length ? JSON.stringify([S.sty, L.map(k => [k, shImgId(GAR.img[k]), S.ph[k]])]) : ''; if (sig === SH.sig || SH.job) return; SH.job = 1; SH.sig = sig; SH.err = 0;
-  try { const o = {}; for (const k of L) { const c = garCv(SLOT[k][2], SLOT[k][3]); garPaint(c, k, S.sty, GAR.img[k], S.ph[k]); const b = await shEncode(c, k); if (b) Object.assign(o, b); else SH.err = 1; } SH.data = Object.keys(o).length ? JSON.stringify(o) : ''; SH.key = SH.data ? shHash(SH.data) : ''; } catch (e) { console.warn('фото не упаковались', e); SH.key = SH.data = ''; SH.err = 1; } finally { SH.job = 0; }
+  const K = garKit(), Q = kitS(K), L = S.phs && S.phq && !car.moto ? Object.keys(K.slot).filter(k => K.img[k]) : [], sig = L.length ? JSON.stringify([K.kind, Q.sty, L.map(k => [k, shImgId(K.img[k]), Q.ph[k]])]) : ''; if (sig === SH.sig || SH.job) return; SH.job = 1; SH.sig = sig; SH.err = 0;
+  try { const o = {}; for (const k of L) { const c = garCv(K.slot[k][2], K.slot[k][3]); garPaint(c, k, Q.sty, K.img[k], Q.ph[k], 0, K); const b = await shEncode(c, k, K.kind ? SHSZB : SHSZ); if (b) Object.assign(o, b); else SH.err = 1; } SH.data = Object.keys(o).length ? JSON.stringify(o) : ''; SH.key = SH.data ? shHash(SH.data) : ''; } catch (e) { console.warn('фото не упаковались', e); SH.key = SH.data = ''; SH.err = 1; } finally { SH.job = 0; }
 }
 const shPack = mus => SH.key ? (mus ? '' : ';') + ';' + SH.key : '', shParse = q => /^[0-9a-z]{9}$/.test(q || '') ? q : '';
 
@@ -45,15 +45,15 @@ async function shOpen(key, s) { // чужим данным не верим: то
 }
 const shOf = o => o.n.ph && S.phg && !TALK.hide.has(uidOf(o.id)) ? SH.got.get(o.n.ph) || null : null; // что надеть на чужую машину
 function shTick() {
-  if (!NET.on) return; if (!GAR.on) shBake(); if (!SH.said && !S.phq && SH.asked && Object.keys(GAR.img).length) { SH.said = 1; toast('Ваши фото видите только вы. Показать их можно в гараже'); } if (!S.phg || TALK.bad) return; const now = performance.now(); let busy = 0; for (const [id, a] of SH.ask) if (!NET.all.has(id)) SH.ask.delete(id); else if (!a.done && now - a.t < 9000) busy++;
-  for (const o of others()) { const key = o.n.ph; if (!key || SH.got.has(key) || !o.v || o.v.kind || TALK.hide.has(uidOf(o.id)) || busy > 1) continue; let a = SH.ask.get(o.id); if (a && a.key === key) { if (a.done || a.bad > 3 || now - a.t < (a.c < 5 ? 9000 : 30000)) continue; } else a = null; a = { key, c: a ? a.c + 1 : 1, t: now, n: a ? a.n : 0, p: a ? a.p : [], bad: a ? a.bad : 0 }; SH.ask.set(o.id, a); busy++; Promise.resolve(vcSend(o.id, { t: 'q', h: key })).catch(() => { }); }
+  if (!NET.on) return; if (!GAR.on) shBake(); if (!SH.said && !S.phq && SH.asked && garAny()) { SH.said = 1; toast('Ваши фото видите только вы. Показать их можно в гараже'); } if (!S.phg || TALK.bad) return; const now = performance.now(); let busy = 0; for (const [id, a] of SH.ask) if (!NET.all.has(id)) SH.ask.delete(id); else if (!a.done && now - a.t < 9000) busy++;
+  for (const o of others()) { const key = o.n.ph; if (!key || SH.got.has(key) || !o.v || o.v.kind === 1 || TALK.hide.has(uidOf(o.id)) || busy > 1) continue; let a = SH.ask.get(o.id); if (a && a.key === key) { if (a.done || a.bad > 3 || now - a.t < (a.c < 5 ? 9000 : 30000)) continue; } else a = null; a = { key, c: a ? a.c + 1 : 1, t: now, n: a ? a.n : 0, p: a ? a.p : [], bad: a ? a.bad : 0 }; SH.ask.set(o.id, a); busy++; Promise.resolve(vcSend(o.id, { t: 'q', h: key })).catch(() => { }); }
   for (const [k, tex] of SH.got) { if (SH.got.size <= 14) break; if (others().some(o => o.n.ph === k)) continue; SH.got.delete(k); for (const q in tex) tex[q].dispose(); }
 }
 setInterval(shTick, 700);
 function shLeave() { SH.no++; SH.out.length = 0; SH.ask.clear(); SH.sent.clear(); for (const t of SH.got.values()) for (const k in t) t[k].dispose(); SH.got.clear(); }
 async function shAsk() { // раньше фото не покидали браузер, поэтому один раз спрашиваем. Сначала ждём, пока фото прочитаются: по ссылке друга в комнату входят раньше
-  if (S.phq) return; await Promise.race([GAR.ready, new Promise(r => setTimeout(r, 4000))]); if (S.phq || !Object.keys(GAR.img).length) return;
+  if (S.phq) return; await Promise.race([GAR.ready, new Promise(r => setTimeout(r, 4000))]); if (S.phq || !garAny()) return;
   const t = performance.now(), yes = confirm('Показывать ваши фото на машине игрокам в комнате? Поменять это можно в гараже.'); SH.asked = 1; if (!yes && performance.now() - t < 80) return; // встроенные браузеры мессенджеров глотают вопрос и сразу отвечают «нет»: это не ответ
   S.phs = yes ? 1 : 0; S.phq = 1; save(); }
 function shNote() { // строка в гараже: видят ли другие ваши фото прямо сейчас
-  if (!Object.keys(GAR.img).length) return ''; const n = NET.on && TALK.bad ? 'Сервер не пускает фото: в Firebase нужно обновить правила базы (файл database.rules.json).' : !S.phq || !S.phs ? 'Сейчас ваши фото видите только вы.' : SH.err ? 'Одно из фото не получилось подготовить для онлайна. Попробуйте другое.' : ''; return n && `<p class="er" role="status">${n}</p>`; }
+  if (!garAny()) return ''; const n = NET.on && TALK.bad ? 'Сервер не пускает фото: в Firebase нужно обновить правила базы (файл database.rules.json).' : !S.phq || !S.phs ? 'Сейчас ваши фото видите только вы.' : SH.err ? 'Одно из фото не получилось подготовить для онлайна. Попробуйте другое.' : ''; return n && `<p class="er" role="status">${n}</p>`; }
