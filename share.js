@@ -34,7 +34,7 @@ async function shOpen(key, s) { // чужим данным не верим: то
 const shOf = o => o.n.ph && S.phg && !TALK.hide.has(uidOf(o.id)) ? SH.got.get(o.n.ph) || null : null; // что надеть на чужую машину
 function shTick() {
   if (!NET.on) return; if (!GAR.on) shBake(); if (!S.phg || TALK.bad) return; const now = performance.now(); let busy = 0; for (const [id, a] of SH.ask) if (!NET.all.has(id)) SH.ask.delete(id); else if (!a.done && now - a.t < 9000) busy++;
-  for (const o of others()) { const key = o.n.ph; if (!key || SH.got.has(key) || !o.v || o.v.moto || TALK.hide.has(uidOf(o.id)) || busy > 1) continue; let a = SH.ask.get(o.id); if (a && a.key === key) { if (a.done || now - a.t < 9000 || a.c >= 4) continue; } else a = null; a = { key, c: a ? a.c + 1 : 1, t: now, n: 0, p: [] }; SH.ask.set(o.id, a); busy++; Promise.resolve(vcSend(o.id, { t: 'q', h: key })).catch(() => { }); }
+  for (const o of others()) { const key = o.n.ph; if (!key || SH.got.has(key) || !o.v || o.v.kind || TALK.hide.has(uidOf(o.id)) || busy > 1) continue; let a = SH.ask.get(o.id); if (a && a.key === key) { if (a.done || now - a.t < 9000 || a.c >= 4) continue; } else a = null; a = { key, c: a ? a.c + 1 : 1, t: now, n: 0, p: [] }; SH.ask.set(o.id, a); busy++; Promise.resolve(vcSend(o.id, { t: 'q', h: key })).catch(() => { }); }
   for (const [k, tex] of SH.got) { if (SH.got.size <= 14) break; if (others().some(o => o.n.ph === k)) continue; SH.got.delete(k); for (const q in tex) tex[q].dispose(); }
 }
 setInterval(shTick, 700);

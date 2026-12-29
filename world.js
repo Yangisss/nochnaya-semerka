@@ -288,7 +288,7 @@ class World {
       void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normal; vU=aUS; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       common + /* glsl */`varying vec2 vU; uniform sampler2D uNoise,uSnow,uSh; uniform samplerCube uEnv; uniform mat4 uCarInv; uniform float uL0,uB0,uS0,uEnvO,uMo;
       float bx(vec3 o,vec3 d,vec3 c,vec3 h){ vec3 a=(c-h-o)/d,b=(c+h-o)/d,mn=min(a,b),mx=max(a,b); float t0=max(max(mn.x,mn.y),mn.z),t1=min(min(mx.x,mx.y),mx.z); return smoothstep(-.05,.35,t1-max(t0,0.)); }
-      float carBox(vec3 o,vec3 dd){ return uMo>.5?max(max(bx(o,dd,vec3(0.,.48,-.02),vec3(.15,.30,.74)),bx(o,dd,vec3(0.,1.22,-.28),vec3(.27,.38,.20))),max(bx(o,dd,vec3(0.,1.72,-.14),vec3(.10,.14,.11)),bx(o,dd,vec3(0.,1.06,.14),vec3(.40,.06,.10)))):max(max(bx(o,dd,vec3(0.,.58,-.05),vec3(.76,.30,1.92)),bx(o,dd,vec3(0.,1.12,-.38),vec3(.60,.24,.72))),bx(o,dd,vec3(0.,.98,.44),vec3(.95,.07,.05))); }
+      float carBox(vec3 o,vec3 dd){ if(uMo>1.5){ o/=vec3(1.17,1.02,1.22); dd/=vec3(1.17,1.02,1.22); } return abs(uMo-1.)<.5?max(max(bx(o,dd,vec3(0.,.48,-.02),vec3(.15,.30,.74)),bx(o,dd,vec3(0.,1.22,-.28),vec3(.27,.38,.20))),max(bx(o,dd,vec3(0.,1.72,-.14),vec3(.10,.14,.11)),bx(o,dd,vec3(0.,1.06,.14),vec3(.40,.06,.10)))):max(max(bx(o,dd,vec3(0.,.58,-.05),vec3(.76,.30,1.92)),bx(o,dd,vec3(0.,1.12,-.38),vec3(.60,.24,.72))),bx(o,dd,vec3(0.,.98,.44),vec3(.95,.07,.05))); }
       uniform vec4 uMen[4]; uniform int uMenN; // люди рядом: ступни и рост, тень от фонарей
       float menSh(vec3 p,vec3 l){ float s=1.; for(int i=0;i<4;i++){ if(i>=uMenN) break; vec3 m=uMen[i].xyz-p; float a=dot(l.xz,l.xz),t=dot(m.xz,l.xz)/max(a,1e-4); if(t<-.3) continue; t=max(t,0.); float d=length(m.xz-l.xz*t),y=l.y*t-m.y,h=uMen[i].w,r=y>h*.84?.10:y>h*.46?.23:.17,b=.03+t*.035; s*=1.-.92*smoothstep(r+b,r-b,d)*smoothstep(h+b,h-b,y)*smoothstep(-.3,.0,y); } return s; }
       void main(){
@@ -319,7 +319,7 @@ class World {
           li+=e*clamp((dot(n,l)+.08)/1.08,0.,1.);
           float nh=max(dot(n,normalize(l+V)),0.); sp+=e*(pow(nh,glo)*gk+spk*pow(nh,10.));
         }
-        vec3 hd=head(vP,n,.24), cp=cO; float under=uMo>.5?1.-.7*smoothstep(.42,.06,abs(cp.x))*smoothstep(1.05,.55,abs(cp.z))*smoothstep(-.5,-.05,cp.y)*step(cp.y,1.):1.-.8*smoothstep(1.15,.55,abs(cp.x))*smoothstep(2.5,1.7,abs(cp.z))*step(abs(cp.y),1.);
+        vec3 hd=head(vP,n,.24), cp=uMo>1.5?cO/vec3(1.17,1.,1.22):cO; float under=abs(uMo-1.)<.5?1.-.7*smoothstep(.42,.06,abs(cp.x))*smoothstep(1.05,.55,abs(cp.z))*smoothstep(-.5,-.05,cp.y)*step(cp.y,1.):1.-.8*smoothstep(1.15,.55,abs(cp.x))*smoothstep(2.5,1.7,abs(cp.z))*step(abs(cp.y),1.);
         vec3 o2=col*(li+hd+tail(vP)+AMB*1.5*under)+sp+hd*(spk*.5+pow(max(dot(n,normalize(normalize(uHP-vP)+V)),0.),glo)*gk*.35);
         // накатанный лёд отражает фонари, небо и лес
         if(uHSo>.5&&uEnvO>.5&&ice>.02){ vec3 nI=normalize(vN+vec3(g.x,0.,g.y)*.16); float fr=.03+.60*pow(1.-max(dot(nI,V),0.),5.); o2+=min(textureLod(uEnv,reflect(-V,nI),2.4).rgb,3.)*fr*ice*(1.-.6*tr)*smoothstep(70.,25.,dist); }
