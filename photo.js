@@ -15,7 +15,7 @@ function phReset() { // машина спереди сбоку
   Object.assign(PH, { yaw: car.h + .65, pit: .10, r: 5.6, tx: 0, ty: .7, tz: 0, fov: 45, roll: 0, ev: 0, look: LOOKS[S.mood] ? S.mood : 'none' }); phShade(); phDraw();
 }
 function photoOn() {
-  if (G.mode !== 'drive' && G.mode !== 'pause') return; PH.from = G.mode; $('panel').classList.remove('on', 'side'); G.seat = 0; garSee(); mode('photo'); phReset();
+  if (G.mode !== 'drive' && G.mode !== 'pause') return; PH.from = G.mode; hidePanel(); mode('photo'); phReset();
   if (G.cam) { const o = footPose(), y = (FT.on ? o.y : view.car.position.y) + PH.ty, dx = cam.position.x - o.x, dy = cam.position.y - y, dz = cam.position.z - o.z, h = Math.hypot(dx, dz); PH.yaw = Math.atan2(dx, dz); PH.pit = Math.atan2(dy, h); PH.r = clamp(Math.hypot(h, dy), 1.8, 20); PH.fov = Math.round(clamp(cam.fov, 15, 90)); phDraw(); } // снаружи начинаем с того же места, где была камера
   $('toast').className = ''; phHide(0); PH.ptr.clear(); G.cut = 1; resize();
 }
