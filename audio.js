@@ -32,6 +32,7 @@ class Sound {
   shot(n, v, rate = 1, delay = 0, to = this.in) { if (!this.on || !this.B[n]) return false; const t = this.c.currentTime + delay, s = this.c.createBufferSource(), g = this.c.createGain(); s.buffer = this.B[n]; s.playbackRate.value = rate * (.96 + Math.random() * .08); g.gain.value = v; s.connect(g); g.connect(to); s.start(t); return true; }
   // короткие стуки: f — срез, d — длительность
   knock(v, f, d, tone = 0, to = this.in, delay = 0) { tone = 0; if (!this.on || v < .004) return; const t = this.c.currentTime + delay, s = this.c.createBufferSource(), q = this.c.createBiquadFilter(); s.buffer = this.nb; q.type = 'lowpass'; q.frequency.value = f; s.connect(q); this.env(q, t, .002, d, v).connect(to); s.start(t, Math.random() * 2.5); s.stop(t + d + .06); if (tone) this.osc('sine', tone, t, .002, d, v * .8, to, tone * .55); }
+  crunch(v) { if (!this.on || v < .004) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(); s.buffer = this.cr; s.playbackRate.value = .9 + Math.random() * .35; this.env(s, t, .015, .20, v * 1.6).connect(this.in); s.start(t, Math.random() * Math.max(0, this.cr.duration - .4)); s.stop(t + .3); } // шаг по снегу
   gear(v = 1) { if (this.shot('gear', .34 * v) && this.shot('gear2', .22 * v, 1, .13)) return; this.knock(.20 * v, 520, .07, 120); this.knock(.10 * v, 1900, .02, 0, this.in, .015); this.knock(.13 * v, 400, .08, 85, this.in, .13); }
   ratchet() { if (this.shot('lever', .8)) return; for (let i = 0; i < 4; i++) this.knock(.10, 3200, .014, 0, this.in, i * .032); }
   starter() { this.shot('knock', .5, .8); }
@@ -78,14 +79,14 @@ class Sound {
     // мотор: соседние кольца плавно смешиваются; выше записанных оборотов тон растёт чуть медленнее
     const TOP = RPMS[RPMS.length - 1], r0 = Math.max(300, p.rpm * (1 + .010 * Math.sin(t * 9.1) * C(1500 / p.rpm, 0, 1) + .006 * Math.sin(t * 2.7))), rpm = r0 < TOP ? r0 : TOP * (r0 / TOP) ** .86, ld = C(p.load, 0, 1); let i = 0; while (i < RPMS.length - 2 && rpm > RPMS[i + 1]) i++; const x = C(Math.log(rpm / RPMS[i]) / Math.log(RPMS[i + 1] / RPMS[i]), 0, 1);
     this.eng.forEach((e, k) => { go(e.g.gain, k === i ? Math.cos(x * 1.5708) : k === i + 1 ? Math.sin(x * 1.5708) : 0, .02); e.s.playbackRate.setTargetAtTime(C(rpm / e.p, .3, 2.6), t, .012); });
-    go(this.engF.frequency, INSIDE ? 900 + rpm * .5 + ld * 7000 : cock ? 260 + rpm * .07 + ld * 260 : 1200 + rpm * .6 + ld * 3000, .05); const dim = INSIDE || !cock ? 1 : .35; go(this.engG.gain, (p.fire ? .26 + .42 * C((rpm - 800) / 2200, 0, 1) * (.35 + .65 * ld) + .22 * ld : 0) * V.eng / 100 * (cock ? 1 : 1.2), .03);
+    go(this.engF.frequency, INSIDE ? 900 + rpm * .5 + ld * 7000 : cock ? 260 + rpm * .07 + ld * 260 : 1200 + rpm * .6 + ld * 3000, .05); const dim = INSIDE || !cock ? 1 : .35; go(this.engG.gain, (p.fire ? .26 + .42 * C((rpm - 800) / 2200, 0, 1) * (.35 + .65 * ld) + .22 * ld : 0) * V.eng / 100 * (cock ? 1 : 1.2) * (p.away ?? 1), .03);
     // дорога
     const v = p.v, rl = C(v / 24, 0, 1), sl = C(p.slip, 0, 1.1); go(this.rumG.gain, (rl ** .7 * .55 + p.bank * .5 * C(v / 6, 0, 1)) * sn); this.rum.playbackRate.setTargetAtTime(.6 + rl * .5, t, .1); go(this.rollG.gain, rl * .20 * dim * sn); go(this.rollF.frequency, 700 + v * 60);
     go(this.cruG.gain, C(v / 5, 0, 1) * (1 - .6 * rl) * .16 * dim * sn); this.cru.playbackRate.setTargetAtTime(.6 + C(v / 20, 0, 1) * .6, t, .1);
     go(this.slipG.gain, sl ** 1.2 * .42 * (dim + .3) / 1.3 * sn, .05); this.slp.playbackRate.setTargetAtTime(.8 + sl * .25 + C(v / 40, 0, .2), t, .06); go(this.slipR.gain, sl * .28 * (dim + 1) / 2 * sn, .05);
     go(this.windG.gain, C((v - 7) / 30, 0, 1) ** 1.5 * .30 * V.wind / 100 * D); go(this.windF.frequency, 300 + v * 20);
     for (const b of p.bumps) this.knock(C(b, 0, 1) * .5 * sn, 260, .09, 62);
-    go(this.radG.gain, V.rad / 100 * (cock || p.prev ? 1 : .7) * (ST && ST.src ? 1.35 : RADK)); if (play) this.music(); else this.next = t + .1; if (this.sgs) for (const [k, q] of this.sgs) if (q.s) { const on = play && ST === k; go(q.g.gain, on ? .62 : 0, .04); q.s.playbackRate.value = on ? 1 : 0; } // на паузе песня ждёт
+    go(this.radG.gain, V.rad / 100 * (cock || p.prev || p.foot ? 1 : .7) * (ST && ST.src ? 1.35 : RADK)); if (play) this.music(); else this.next = t + .1; if (this.sgs) for (const [k, q] of this.sgs) if (q.s) { const on = play && ST === k; go(q.g.gain, on ? .62 : 0, .04); q.s.playbackRate.value = on ? 1 : 0; } // на паузе песня ждёт
     this.an.getByteFrequencyData(this.fd); for (let i = 0; i < 12; i++) this.bars[i] += (this.fd[1 + (i * i * .3 + i) | 0] / 255 - this.bars[i]) * Math.min(1, dt * 16);
   }
 }

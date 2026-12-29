@@ -17,7 +17,7 @@ async function loadMoped(progress = () => { }) {
 }
 
 const MOTO_FS = 'varying vec3 vP,vN; varying vec2 vT;' + CAR_FN;
-function buildMoped(data) {
+function buildMoped(data, man = 0) { // man: только человек, без мопеда (foot.js)
   const { h } = data, car = new THREE.Group(), body = new THREE.Group(), ln = new THREE.Group(), wl = new THREE.Group(), eyeO = new THREE.Object3D(); car.add(body); body.add(ln, eyeO); ln.add(wl);
   const V = a => v3(a[0], a[1], a[2]), Qn = () => new THREE.Quaternion();
   // ---- мопед: один материал, цвет берётся из таблицы по номеру
@@ -34,15 +34,15 @@ function buildMoped(data) {
   add(data.moped[0], mM, wl); add(data.moped[1], mM, st); const fw = add(data.moped[2], mM, st, PV[2].clone().sub(PV[1])), rw = add(data.moped[3], mM, wl, PV[3]);
 
   // ---- водитель: кости стоят по миру, поэтому поза это положение и поворот каждой кости относительно стойки
-  const B = h.bones, NB = B.length, ix = Object.fromEntries(B.map((b, i) => [b[0], i])), rest = B.map(b => v3(b[2], b[3], b[4])), tail = B.map(b => v3(b[5], b[6], b[7])), pos = B.map(() => v3()), rot = B.map(Qn), off = B.map((b, i) => b[1] < 0 ? v3() : rest[i].clone().sub(rest[b[1]])), uB = Array.from({ length: NB * 3 }, () => new THREE.Vector4());
+  const B = h.bones, NB = B.length, ix = Object.fromEntries(B.map((b, i) => [b[0], i])), rest = B.map(b => v3(b[2], b[3], b[4])), tail = B.map(b => v3(b[5], b[6], b[7])), pos = B.map(() => v3()), rot = B.map(Qn), off = B.map((b, i) => b[1] < 0 ? v3() : rest[i].clone().sub(rest[b[1]])), uB = Array.from({ length: NB * 3 }, () => new THREE.Vector4()), jk = { value: new THREE.Vector4(0, 0, 0, 0) }; if (man) wl.clear(); // jk: цвет куртки и сколько его
   const rM = mat(/* glsl */`attribute float kind; attribute vec4 bi,bw,bl; uniform vec4 uB[${NB * 3}]; uniform float uBl; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB; varying float vK;
     void main(){ vec4 a=vec4(position+bl.xyz*(uBl*${(h.bs * 127).toFixed(5)}),1.),X=vec4(0.),Y=X,Z=X; for(int i=0;i<4;i++){ int k=int(bi[i]+.5)*3; X+=uB[k]*bw[i]; Y+=uB[k+1]*bw[i]; Z+=uB[k+2]*bw[i]; }
       vec3 p=vec3(dot(X,a),dot(Y,a),dot(Z,a)),n=vec3(dot(X.xyz,normal),dot(Y.xyz,normal),dot(Z.xyz,normal)); vK=kind; vO=position; vM=normal; vB=vec2(.12,1.); vT=uv; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-    MOTO_FS + /* glsl */`uniform sampler2D uMap,uNrm; varying float vK;
-    void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN)*(gl_FrontFacing?1.:-1.),base=texture2D(uMap,vT).rgb,t=texture2D(uNrm,vT).rgb;
+    MOTO_FS + /* glsl */`uniform sampler2D uMap,uNrm; uniform vec4 uJk; varying float vK;
+    void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN)*(gl_FrontFacing?1.:-1.),base=texture2D(uMap,vT).rgb,t=texture2D(uNrm,vT).rgb; if(uJk.a>0.&&vK<.5&&vO.y>.98) base=mix(base,uJk.rgb*(.55+4.*base.r),uJk.a*smoothstep(.98,1.0,vO.y)*smoothstep(.10,.05,max(base.r,max(base.g,base.b))));
       vec3 dx=dFdx(vP),dy=dFdy(vP); vec2 u=dFdx(vT),v=dFdy(vT); vec3 a=cross(dy,n),b=cross(n,dx),T=a*u.x+b*v.x,Bt=a*u.y+b*v.y; float q=max(dot(T,T),dot(Bt,Bt)); vec2 m=t.rg*2.-1.; if(q>1e-12&&vK!=2.) n=normalize(T*inversesqrt(q)*m.x+Bt*inversesqrt(q)*m.y+n*sqrt(max(1.-dot(m,m),.05)));
       vec3 c=shade(base,clamp(t.b,.06,1.),0.,n,V,lp,0.); if(vK>2.5&&vK<3.5){ float r=1.-max(dot(n,V),0.); c+=base*vec3(1.,.42,.28)*(uAmb*.08+AMB*.6)*(.3+r*r*r); } // кожа чуть просвечивает
-      if(vK>3.5) c+=base*smoothstep(.55,.8,dot(base,vec3(.333)))*vec3(3.4,3.7,4.2); gl_FragColor=vec4(c,1.); }`, { uB: { value: uB }, uBl: { value: 0 }, uMap: { value: data.map }, uNrm: { value: data.nrm }, ...UC }, { side: THREE.DoubleSide });
+      if(vK>3.5) c+=base*smoothstep(.55,.8,dot(base,vec3(.333)))*vec3(3.4,3.7,4.2); gl_FragColor=vec4(c,1.); }`, { uB: { value: uB }, uJk: jk, uBl: { value: 0 }, uMap: { value: data.map }, uNrm: { value: data.nrm }, ...UC }, { side: THREE.DoubleSide });
   const rm = data.rider.map(g => add(g, rM, wl)); car.traverse(o => { o.frustumCulled = false; });
 
   // ---- поза
@@ -59,13 +59,22 @@ function buildMoped(data) {
   }
   const w1 = { l: v3(), r: v3() }, qh = { l: Qn(), r: Qn() }, dd = v3(), uu = v3(), aa = v3(), CURL = [.95, 2.2, 3.2], THUMB = [[-.55, .55, -.45], [-.15, .55, -.8], [.1, .8, -.55]];
   const F = { lean: 0, lv: 0, foot: 1, dr: 0, st: 0, leg: 0, one: 0, hy: 0, tp: 0, bl: 0, bt: 2, sd: 1, br: 0, hyT: 0, ayS: 0 }, go = (k, v, sp, dt) => { F[k] += (v - F[k]) * (1 - Math.exp(-dt * sp)); return F[k]; }, mix3 = (o, a, b, k) => o.set(lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)), foot = { l: v3(), r: v3() }, up = v3(0, 1, 0), eye = v3(), hw = v3();
+  function fist(n, sx, op) { // пальцы: op 0 кулак, 1 ладонь раскрыта
+    const H = HAND[n], iw = LIMB['arm' + n].c; dd.copy(dirH[n]).applyQuaternion(rot[iw]); aa.copy(axH[n]).applyQuaternion(rot[iw]); uu.crossVectors(dd, aa);
+    H.f.forEach((b, j) => b.forEach((e, m) => { hold(e.i); t2.copy(e.d).applyQuaternion(rot[iw]); if (j < 4) { const a = CURL[m]; t3.copy(dd).multiplyScalar(Math.cos(a)).addScaledVector(uu, -Math.sin(a)); } else { const u = THUMB[m]; t3.copy(aa).multiplyScalar(u[0] * sx).addScaledVector(dd, u[1]).addScaledVector(uu, u[2]).normalize(); } t3.lerp(t2, op).normalize(); rot[e.i].setFromUnitVectors(t2, t3).multiply(rot[iw]); }));
+  }
+  function flush(dt) { // кости уходят в видеокарту
+    for (let i = 0; i < NB; i++) { mA.makeRotationFromQuaternion(rot[i]); const m = mA.elements, r = rest[i], p = pos[i]; for (let j = 0; j < 3; j++) uB[i * 3 + j].set(m[j], m[4 + j], m[8 + j], p.getComponent(j) - (m[j] * r.x + m[4 + j] * r.y + m[8 + j] * r.z)); }
+    // моргание
+    if ((F.bt -= dt) < 0) { F.br = .16; F.bt = 1.8 + Math.random() * 3.6; } F.br = Math.max(0, F.br - dt); rM.uniforms.uBl.value = F.br > 0 ? Math.sin((1 - F.br / .16) * Math.PI) : 0;
+  }
   function pose(dt, c, live, look) { // c: физика, live: едем ли, look: куда повёрнута камера в меню
     const th = c.wl || 0, k = smooth(.12, .7, th), sp = c.sp, dr = live && Math.abs(c.beta) > .14 && sp > 5 && th < .1 ? smooth(.14, .35, Math.abs(c.beta)) : 0; F.t = (F.t || 0) + dt;
     // наклон в поворот: сколько нужно, чтобы не упасть
     go('ayS', live ? clamp(c.ay, -9, 9) : 0, 9, dt); const tl = live && sp > 1 ? clamp(Math.atan(F.ayS / 9.81) * 1.08, -.62, .62) * smooth(1, 6, sp) * (1 - .45 * k) + Math.sin(F.t * 1.7) * .02 * k : 0; F.lv += ((tl - F.lean) * 90 - F.lv * 16) * dt; F.lean += F.lv * dt; const L = F.lean;
     go('foot', sp < 1.6 && th < .05 ? 1 : 0, sp < 1.6 ? 7 : 5, dt); go('dr', dr, 8, dt); if (dr > .3) F.sd = Math.sign(F.ayS) || F.sd; go('st', k, 7, dt); const wt = c.wt || 0; go('leg', k > .6 && wt > 1.5 ? 1 : 0, 4, dt); go('one', k > .6 && wt > 4.5 && Math.abs(c.steer) < .12 ? 1 : 0, 4, dt);
     const lean = .20 + .012 * Math.min(sp, 22) + clamp(-c.ax * .012, -.05, .08), s = F.st, f = F.foot, tp = go('tp', lerp(lean, .10 + th * .62, s), 9, dt), breath = Math.sin(F.t * 1.9) * .008 * (1 - smooth(0, 6, sp)), bump = clamp(c.hz * .3, -.012, .006);
-    ln.rotation.z = -L + f * .015; wl.position.set(0, MOTO.rr, -MOTO.base); wl.rotation.x = -th; t1.set(0, -MOTO.rr, MOTO.base).applyEuler(wl.rotation); wl.position.add(t1); // поворот вокруг задней оси
+    ln.rotation.z = F.off ? .16 : -L + f * .015; wl.position.set(0, MOTO.rr, -MOTO.base); wl.rotation.x = -th; t1.set(0, -MOTO.rr, MOTO.base).applyEuler(wl.rotation); wl.position.add(t1); // поворот вокруг задней оси
     const d = clamp(c.steer * .85, -.5, .5) * (1 - .5 * s); st.quaternion.setFromAxisAngle(AX, d); fw.rotation.x = (c.rf * WRAD / MOTO.rf) % 6.2832; rw.rotation.x = (c.rr * WRAD / MOTO.rr) % 6.2832;
     // кисти на ручках
     for (const [n, sx] of [['l', 1], ['r', -1]]) { const g = GR[n]; aa.copy(g[1]).applyQuaternion(st.quaternion).normalize(); dd.set(0, -.30 + .25 * s, 1).addScaledVector(aa, -aa.dot(dd)).normalize(); uu.crossVectors(dd, aa).normalize(); basis(qh[n], dd, aa).multiply(HAND[n].iq);
@@ -80,16 +89,12 @@ function buildMoped(data) {
     // голова смотрит на дорогу и держится ровно
     const hy = go('hy', look ? look[0] : hd, look ? 3 : 7, dt), hp = th * .86 + (look ? look[1] : .03) + breath, i3 = ix.spine_03, iN = ix.neck_01, iH = ix.head; rot[iH].setFromEuler(e1.set(hp, hy, L * .72)); rot[iN].copy(rot[i3]).slerp(rot[iH], .5); hold(iN); hold(iH);
     for (const [n, sx] of [['l', 1], ['r', -1]]) {
-      t4.set(sx * .75, -.55, -.35); limb(LIMB['arm' + n], w1[n], hw.copy(t4)); const H = HAND[n], iw = LIMB['arm' + n].c; rot[iw].copy(qh[n]); const op = n === 'l' ? F.one : 0;
-      dd.copy(dirH[n]).applyQuaternion(rot[iw]); aa.copy(axH[n]).applyQuaternion(rot[iw]); uu.crossVectors(dd, aa);
-      H.f.forEach((b, j) => b.forEach((e, m) => { hold(e.i); t2.copy(e.d).applyQuaternion(rot[iw]); if (j < 4) { const a = CURL[m]; t3.copy(dd).multiplyScalar(Math.cos(a)).addScaledVector(uu, -Math.sin(a)); } else { const u = THUMB[m]; t3.copy(aa).multiplyScalar(u[0] * sx).addScaledVector(dd, u[1]).addScaledVector(uu, u[2]).normalize(); } t3.lerp(t2, op).normalize(); rot[e.i].setFromUnitVectors(t2, t3).multiply(rot[iw]); }));
+      t4.set(sx * .75, -.55, -.35); limb(LIMB['arm' + n], w1[n], hw.copy(t4)); rot[LIMB['arm' + n].c].copy(qh[n]); fist(n, sx, n === 'l' ? F.one : 0);
       // ступни: на полу, на снегу, в заносе внутренняя вперёд, в станте правая в сторону
       const T = foot[n], a = f, g = n === (F.sd > 0 ? 'l' : 'r') ? F.dr : 0, e = n === 'r' ? F.leg : 0; mix3(T, [sx * .098, .487, .045], [sx * .30, .108, .03], a); T.lerp(t1.set(sx * .43, .25 + .02 * Math.sin(F.t * 9), .16), g); T.lerp(t1.set(sx * .62, .60 + .05 * Math.sin(F.t * 2.3), .02), e);
       if (f > .01) T.y += Math.sin(-L + f * .015) * T.x * -f; t4.set(sx * lerp(.62, .35, a), .5, .75); limb(LIMB['leg' + n], T, hw.copy(t4)); const iF = LIMB['leg' + n].c, iB = ix['ball_' + n]; rot[iF].setFromEuler(e1.set(g * -.15 + e * .35, sx * (.14 + .22 * a + .3 * g + .3 * e), -sx * .25 * e)); hold(iB); rot[iB].copy(rot[iF]);
     }
-    for (let i = 0; i < NB; i++) { mA.makeRotationFromQuaternion(rot[i]); const m = mA.elements, r = rest[i], p = pos[i]; for (let j = 0; j < 3; j++) uB[i * 3 + j].set(m[j], m[4 + j], m[8 + j], p.getComponent(j) - (m[j] * r.x + m[4 + j] * r.y + m[8 + j] * r.z)); }
-    // моргание
-    if ((F.bt -= dt) < 0) { F.br = .16; F.bt = 1.8 + Math.random() * 3.6; } F.br = Math.max(0, F.br - dt); rM.uniforms.uBl.value = F.br > 0 ? Math.sin((1 - F.br / .16) * Math.PI) : 0;
+    flush(dt);
     // глаза: отсюда смотрит вид от первого лица. Горизонт наклоняется меньше, чем мопед
     eye.set(0, 1.73 - rest[iH].y, -.09).applyQuaternion(rot[iH]).add(pos[iH]).applyEuler(wl.rotation).add(wl.position).applyEuler(ln.rotation); eyeO.position.copy(eye); eyeO.rotation.set(.27 - th * .35, 0, -L * .55);
   }
@@ -97,8 +102,8 @@ function buildMoped(data) {
 
   const none = () => { }, u = v => ({ value: v });
   return {
-    moto: 1, car, body, fr: wl, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
-    view(cock) { UC.uCock.value = 0; rm[1].visible = rm[2].visible = !cock; }, lights(on, brake) { mU.uOn.value = on ? 1 : 0; mU.uTl.value = .25 + 2.6 * brake; },
+    moto: 1, car, body, fr: wl, rider(on) { F.off = !on; for (const m of rm) m.visible = !!on; }, rig: { ix, pos, rot, rest, LIMB, limb, hold, turn, fist, flush, wl, ln, jk, F }, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
+    view(cock) { UC.uCock.value = 0; rm[1].visible = rm[2].visible = !cock && !F.off; }, lights(on, brake) { mU.uOn.value = on ? 1 : 0; mU.uTl.value = .25 + 2.6 * brake; },
   };
 }
 

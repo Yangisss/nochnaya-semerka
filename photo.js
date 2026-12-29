@@ -15,7 +15,7 @@ function phReset() { // машина спереди сбоку
 }
 function photoOn() {
   if (G.mode !== 'drive' && G.mode !== 'pause') return; PH.from = G.mode; $('panel').classList.remove('on', 'side'); G.seat = 0; garSee(); mode('photo'); phReset();
-  if (G.cam) { const y = view.car.position.y + PH.ty, dx = cam.position.x - car.x, dy = cam.position.y - y, dz = cam.position.z - car.z, h = Math.hypot(dx, dz); PH.yaw = Math.atan2(dx, dz); PH.pit = Math.atan2(dy, h); PH.r = clamp(Math.hypot(h, dy), 1.8, 20); PH.fov = Math.round(clamp(cam.fov, 15, 90)); phDraw(); } // снаружи начинаем с того же места, где была камера
+  if (G.cam) { const o = footPose(), y = (FT.on ? o.y : view.car.position.y) + PH.ty, dx = cam.position.x - o.x, dy = cam.position.y - y, dz = cam.position.z - o.z, h = Math.hypot(dx, dz); PH.yaw = Math.atan2(dx, dz); PH.pit = Math.atan2(dy, h); PH.r = clamp(Math.hypot(h, dy), 1.8, 20); PH.fov = Math.round(clamp(cam.fov, 15, 90)); phDraw(); } // снаружи начинаем с того же места, где была камера
   $('toast').className = ''; phHide(0); PH.ptr.clear(); G.cut = 1; resize();
 }
 function photoOff() {
@@ -31,7 +31,7 @@ function phZoom(k) { PH.r = clamp(PH.r * k, 1.8, 20); }
 function photoCam(dt) {
   const k = (...c) => c.some(q => K[q]) ? 1 : 0, v = dt * (k('ShiftLeft', 'ShiftRight') ? 6 : 2.2);
   phMove((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * v, (k('KeyE') - k('KeyQ')) * v, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * v);
-  const x = car.x + PH.tx, y = view.car.position.y + PH.ty, z = car.z + PH.tz, h = Math.cos(PH.pit) * PH.r; cam.fov = PH.fov; cam.position.set(x + Math.sin(PH.yaw) * h, y + Math.sin(PH.pit) * PH.r, z + Math.cos(PH.yaw) * h);
+  const o = footPose(), x = o.x + PH.tx, y = (FT.on ? o.y : view.car.position.y) + PH.ty, z = o.z + PH.tz, h = Math.cos(PH.pit) * PH.r; cam.fov = PH.fov; cam.position.set(x + Math.sin(PH.yaw) * h, y + Math.sin(PH.pit) * PH.r, z + Math.cos(PH.yaw) * h);
   const q = world.road.find(cam.position.x, cam.position.z, car.s), g = world.road.pos(q.s, q.u).y + .25; if (cam.position.y < g) cam.position.y = g; // не под снег
   cam.up.set(0, 1, 0); cam.lookAt(tmp.set(x, y, z)); cam.rotateZ(PH.roll * Math.PI / 180); G.cut = 1;
 }
