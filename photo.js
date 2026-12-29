@@ -1,17 +1,18 @@
 // Фоторежим: время стоит, камера летает вокруг машины, снимок уходит файлом PNG.
 'use strict';
 const PH = { yaw: 0, pit: .12, r: 5.4, tx: 0, ty: .7, tz: 0, fov: 45, roll: 0, ev: 0, look: 'none', from: 'drive', ptr: new Map(), pinch: 0, hide: 0 };
-const LOOKS = { none: ['Обычный', 1, 0, 0], warm: ['Тёплый', 1.08, 1, .1], cold: ['Холодный', .9, -1, .1], film: ['Плёнка', .72, .45, .45], bw: ['Ч/б', 0, 0, .5] }; // насыщенность, тепло, контраст
+const LOOKS = { none: ['Обычный', 1, 0, 0], kino: ['Кино', 1.04, .1, .16, [-.012, .006, .022], [.030, .010, -.022], .006], warm: ['Тёплый', 1.08, 1, .1], cold: ['Холодный', .9, -1, .1], neon: ['Неон', 1.18, -.15, .12, [.030, -.012, .052], [.012, -.004, .026], .006], film: ['Плёнка', .72, .45, .45, [.014, .014, .010], [.012, .004, -.014], .030], bw: ['Ч/б', 0, 0, .5, 0, 0, .02] }; // насыщенность, тепло, контраст, цвет теней, цвет света, зерно
 const PHR = [['Приближение', 'fov', 90, 15, 1], ['Наклон', 'roll', -45, 45, 1], ['Яркость', 'ev', -2, 2, .1]];
 
-function phShade() { const l = LOOKS[PH.look]; mOut.uniforms.uG.value.set(l[1], l[2], l[3], 2 ** PH.ev); }
+function lookSet(k, ev = 0) { const l = LOOKS[k] || LOOKS.none, u = mOut.uniforms; u.uG.value.set(l[1], l[2], l[3], 2 ** ev); u.uSh.value.set(...(l[4] || [0, 0, 0])); u.uHl.value.set(...(l[5] || [0, 0, 0])); u.uGr.value = l[6] || 0; }
+function phShade() { lookSet(PH.look, PH.ev); }
 function phDraw() { // ползунок приближения идёт справа налево по углу: вправо — крупнее
   $('phr').innerHTML = PHR.map(([n, k, a, b, st]) => { const inv = a > b, v = inv ? a + b - PH[k] : PH[k]; return `<label>${n}<input type="range" data-p="${k}" min="${Math.min(a, b)}" max="${Math.max(a, b)}" step="${st}" value="${v}"></label>`; }).join('');
   $('phl').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<button data-l="${k}" aria-pressed="${k === PH.look}">${l[0]}</button>`).join('');
 }
 function phHide(v) { PH.hide = v; $('photo').classList.toggle('off', !!v); }
 function phReset() { // машина спереди сбоку
-  Object.assign(PH, { yaw: car.h + .65, pit: .10, r: 5.6, tx: 0, ty: .7, tz: 0, fov: 45, roll: 0, ev: 0, look: 'none' }); phShade(); phDraw();
+  Object.assign(PH, { yaw: car.h + .65, pit: .10, r: 5.6, tx: 0, ty: .7, tz: 0, fov: 45, roll: 0, ev: 0, look: LOOKS[S.mood] ? S.mood : 'none' }); phShade(); phDraw();
 }
 function photoOn() {
   if (G.mode !== 'drive' && G.mode !== 'pause') return; PH.from = G.mode; $('panel').classList.remove('on', 'side'); G.seat = 0; garSee(); mode('photo'); phReset();
@@ -19,7 +20,7 @@ function photoOn() {
   $('toast').className = ''; phHide(0); PH.ptr.clear(); G.cut = 1; resize();
 }
 function photoOff() {
-  mOut.uniforms.uG.value.set(1, 0, 0, 1); PH.ptr.clear(); G.cut = 1;
+  lookSet(S.mood); PH.ptr.clear(); G.cut = 1;
   if (PH.from === 'pause') { mode('pause'); resize(); cameras(.001); from = 'pause'; showPanel('Пауза', 'Продолжить'); } else { mode('drive'); resize(); snd.start(); }
 }
 function phTurn(dx, dy) { const q = .0055 * S.look / 100 * clamp(PH.fov / 50, .35, 1.2); PH.yaw -= dx * q; PH.pit = clamp(PH.pit + dy * q, -.35, 1.5); }

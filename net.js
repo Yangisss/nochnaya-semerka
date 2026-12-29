@@ -11,11 +11,11 @@ const FL = { brk: 1, hb: 2, rev: 4, hi: 8, pause: 16, hit: 32, moto: 64, voice: 
 // ---------- Состояние машины одной строкой ----------
 function netPack() {
   const r = Math.round, f = (car.brk > .1 ? FL.brk : 0) | (I.hb > .3 ? FL.hb : 0) | (car.gear === 0 ? FL.rev : 0) | (G.hi ? FL.hi : 0) | (G.mode !== 'drive' ? FL.pause : 0) | (S.hit ? FL.hit : 0) | (car.moto ? FL.moto : 0) | (VC.ready ? FL.voice : 0), run = G.mode === 'drive' ? 1 : 0;
-  return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack();
+  return [r(car.x * 100), r(car.z * 100), r(Math.atan2(Math.sin(car.h), Math.cos(car.h)) * 1000), r(car.vx * 100 * run), r(car.vz * 100 * run), r(car.w * 1000 * run), r(car.steer * 1000), r(car.s * 10), r(car.ww * 10 * run), r(car.rpm / 10), f, r(car.slip * 100), r((car.wl || 0) * 1000), G.pts, r(G.dr + (G.wd || 0)), garPack()].join() + footPack() + musPack();
 }
 function netParse(q) { // чужим данным не верим: всё, что не похоже на число, отбрасываем
-  const a = String(q).split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
-  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
+  const [q0, mu] = String(q).split(';'), a = q0.split(',').map(Number); if (a.length !== 17 && a.length !== 17 + FN || a.some(v => !Number.isFinite(v) || Math.abs(v) > 1e14)) return null; const [t, x, z, h, vx, vz, w, st, s, ww, rpm, f, sl, wl, pts, dr, col] = a, sp = Math.hypot(vx, vz); if (sp > 9000 || s < 0) return null;
+  const n = { t, x: x / 100, z: z / 100, h: h / 1000, vx: vx / 100, vz: vz / 100, w: clamp(w / 1000, -6, 6), steer: clamp(st / 1000, -.64, .64), s: s / 10, ww: clamp(ww / 10, -90, 90), rpm: clamp(rpm * 10, 0, 7500), f: f | 0, slip: clamp(sl / 100, 0, 1.2), wl: clamp(wl / 1000, 0, MOTO.max), pts: Math.max(0, Math.round(pts)), dr: Math.max(0, dr), ...garUnpack(col), look: col, ft: null, mus: musParse(mu) }; if (a.length > 17) n.ft = footParse(a.slice(17), n); return n;
 }
 
 // ---------- Вход и выход ----------
@@ -97,7 +97,7 @@ function ghostCar() {
 }
 function ghostMoped() {
   const v = buildMoped(MOTO.data), own = ghostOwn(), root = new THREE.Group(), done = new Map(); root.add(v.car); v.car.traverse(o => { if (o.isMesh) { if (!done.has(o.material)) { const s = o.material, m = ghostMat(s, own); for (const k of ['uB', 'uBl', 'uOn', 'uTl']) if (s.uniforms[k]) m.uniforms[k] = s.uniforms[k]; done.set(s, m); } o.material = done.get(o.material); } }); // кости и лампы остаются общими с позой этого мопеда
-  return { moto: 1, root, car: v.car, body: v.body, own, small: [], lights: br => v.lights(1, br), pose: (o, dt) => v.pose(dt, o, true, null), fr: v.fr };
+  return { moto: 1, root, rig: v.rig, car: v.car, body: v.body, own, small: [], lights: br => v.lights(1, br), pose: (o, dt) => v.pose(dt, o, true, null), fr: v.fr };
 }
 function ghostGet(moto) {
   const P = NET.pool[moto]; let g = P.pop(); if (g) { g.root.visible = true; return g; }

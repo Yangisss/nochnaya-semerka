@@ -102,7 +102,7 @@ function buildMoped(data, man = 0) { // man: только человек, без
 
   const none = () => { }, u = v => ({ value: v });
   return {
-    moto: 1, car, body, fr: wl, rider(on) { F.off = !on; for (const m of rm) m.visible = !!on; }, rig: { ix, pos, rot, rest, LIMB, limb, hold, turn, fist, flush, wl, ln, jk, F }, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
+    moto: 1, car, body, fr: wl, rider(on) { F.off = !on; for (const m of rm) m.visible = !!on; }, rig: { skin: rm.slice(0, 2), ix, pos, rot, rest, LIMB, limb, hold, turn, fist, flush, wl, ln, jk, F }, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
     view(cock) { UC.uCock.value = 0; rm[1].visible = rm[2].visible = !cock && !F.off; }, lights(on, brake) { mU.uOn.value = on ? 1 : 0; mU.uTl.value = .25 + 2.6 * brake; },
   };
 }

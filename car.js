@@ -1,7 +1,7 @@
 // «Семёрка»: модель из Blender (car/semerka.*), её освещение, салон, приборы, руки. Вперёд = +z, влево = +x, вверх = +y, метры.
 'use strict';
 const FA = 1.212, RA = -1.212, WR = .286, TR = .690;
-const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху; uTint: цвет кузова
+const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vector3() }, uCock: { value: 1 }, uEnv: { value: null }, uEnvO: { value: 0 }, uDash: { value: 1 }, uDay: { value: 0 }, uDn: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDd: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uDk: { value: 0 }, uSnB: { value: new THREE.Vector4(0, 0, 0, 0) }, uTint: { value: new THREE.Vector3(1, 1, 1) } }; // uDn, uDd: вмятины (место, глубина, куда вдавлено); uSnB: налипший снег спереди, слева, справа, сверху; uTint: цвет кузова
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
@@ -36,14 +36,17 @@ vec3 env0(vec3 r,vec3 lp){ float h=textureLod(uNoise,vec2(atan(r.x,r.z)*.9+vP.z*
   vec3 g=uAmb*vec3(.80,.85,.93)*.42+AMB*.6, tr=uAmb*.05+AMB*.1, sk=uAmb*.10+AMB*1.2;
   return mix(mix(g,tr,smoothstep(-.10,.05,r.y)),sk,smoothstep(.12+.35*h,.34+.45*h,r.y)); }
 vec3 env(vec3 r,vec3 lp,float ro){ if(uEnvO<.5) return env0(r,lp); vec3 q=r+(vP-(uCarC+vec3(0.,1.,0.)))*.10; return min(textureLod(uEnv,q,ro*6.5).rgb,12.); } // небольшой сдвиг: отражение ползёт по кузову
+// на саму машину падает только тень леса: своя тень от кузова уже в наклоне граней
+float sunC(vec3 p){ if(uSO.x<.5) return 1.; vec3 u=(uSVP*vec4(p,1.)).xyz*.5+.5; if(abs(u.x-.5)>.49||abs(u.y-.5)>.49) return uSO.z; return pcf(uSH,u.xy,uSO.y,u.z-.002); }
 vec3 shade(vec3 base,float rough,float metal,vec3 n,vec3 V,vec3 lp,float inside){
   vec3 f0=mix(vec3(.05),base,metal), dc=base*(1.-metal), c=vec3(0.); float gl=mix(420.,6.,sqrt(rough)), ns=(gl+8.)*.04;
   for(int i=0;i<${NL};i++){ vec3 L=uLP[i].xyz-vP; float d2=dot(L,L); if(uLP[i].w<.01||d2>14000.) continue; vec3 l=L*inversesqrt(d2);
     float nl=dot(n,l); if(nl<=0.) continue; float s=1.; if(inside>.5) s=through(lp,normalize(mat3(uCarInv)*l)); if(s<.004) continue;
     float nh=max(dot(n,normalize(l+V)),0.); c+=uLC[i]*uLP[i].w*s*nl/(d2+10.)*(dc+f0*pow(nh,gl)*ns)*(inside>.5?mix(.35,1.,vB.y):1.); }
+  { float nl=dot(n,uSunD); if(nl>0.&&uSunC.g>1e-4){ float s=inside>.5?through(lp,normalize(mat3(uCarInv)*uSunD)):1.; if(s>.004){ s*=sunC(vP); c+=uSunC*s*nl*(dc+f0*min(pow(max(dot(n,normalize(uSunD+V)),0.),gl)*ns,24.))*(inside>.5?mix(.35,1.,vB.y):1.); } } }
   float F=pow(1.-max(dot(n,V),0.),5.); float up=.5+.5*n.y;
   if(inside>.5){
-    vec3 wl=uAmb*1.7+AMB*8.+vec3(.050,.045,.035); c+=dc*(wl*vB.x*1.5+(uAmb*.12+AMB*1.8+.010)*vB.y);
+    vec3 wl=uAmb*1.7+AMI*8.+vec3(.050,.045,.035); c+=dc*(wl*vB.x*1.5+(uAmb*.12+AMI*1.8+.010)*vB.y);
     c+=(f0+(1.-rough)*F*.3)*wl*vB.x*(1.-rough*.8)*1.2;
     vec3 gv=vec3(.36,.88,.30)-lp; float g2=dot(gv,gv); c+=dc*vB.y*vec3(.70,.92,.62)*uDash*.0050*max(dot(mat3(uCarInv)*n,normalize(gv))+.35,0.)/(g2+.03);
     vec3 rv=vec3(0.,.735,.25)-lp; c+=dc*vB.y*vec3(1.,.25,.55)*uDash*.0016*max(dot(mat3(uCarInv)*n,normalize(rv))+.3,0.)/(dot(rv,rv)+.02);
@@ -130,7 +133,7 @@ function buildCar(data, mir) {
   const col = new THREE.Group(); col.position.set(.36, .700, .165); col.rotation.x = .42; body.add(col); col.updateMatrix(); const colInv = col.matrix.clone().invert(); const spin = new THREE.Group(); col.add(spin);
   const wp = [.40, -.17].map(x => { const g = new THREE.Group(); g.position.set(...WS(x, -.05, .02)); body.add(g); return g; }), wheelG = [];
   const glassM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + CAR_FN + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(dot(n,V)<0.) n=-n; float F=.04+.96*pow(1.-dot(n,V),5.);
-      vec3 c=shade(vec3(0.),.04,0.,n,V,lp,0.); if(uCock>.5){ gl_FragColor=vec4(uAmb*.012*F+AMB*.02,.05+.10*F); return; } gl_FragColor=vec4(c+vec3(.0015,.002,.0025),.72+.28*F); }`, { ...UC }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      vec3 c=shade(vec3(0.),.04,0.,n,V,lp,0.); if(uCock>.5){ gl_FragColor=vec4(uAmb*.012*F+AMI*.02,.05+.10*F); return; } gl_FragColor=vec4(c+vec3(.0015,.002,.0025),.72+.28*F); }`, { ...UC }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const stripM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + CAR_FN + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(uCock>.5){ vec3 l=lamps(vP,-V,.9); float k=smoothstep(1.19,1.33,lp.y); gl_FragColor=vec4(l*.07+uAmb*.02,.55*k*k); return; } gl_FragColor=vec4(shade(vec3(.84,.85,.86),.35,0.,n,V,lp,0.),1.); }`, { ...UC }, { transparent: true, side: THREE.DoubleSide });
   const lensM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + CAR_FN + /* glsl */`uniform float uOn; void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); float rib=.5+.5*sin(abs(lp.x)*520.); n=normalize(n+vec3((rib-.5)*.25,0.,0.)); if(dot(n,V)<0.) n=-n;
       vec3 c=shade(vec3(.02),.05,0.,n,V,lp,0.); gl_FragColor=vec4(c+vec3(1.,.93,.80)*uOn*(.6+.9*rib),.18+.25*rib*min(uOn,1.)); }`, { uOn: { value: 0 }, ...UC }, { transparent: true, depthWrite: false });
@@ -195,7 +198,7 @@ function buildCar(data, mir) {
   const RIM = .190, skinM = mat(CAR_VS.replace('attribute vec2 bk;', 'attribute vec2 bk; attribute vec4 col; varying vec4 vC;').replace('vO=position;', 'vO=position; vC=col;'), 'varying vec3 vP,vN; varying vec2 vT; varying vec4 vC;' + CAR_FN + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); vec3 base=vC.rgb*vC.rgb; float nail=vC.a;
       float k=fade(.0011)*(1.-nail); if(k>0.){ vec2 p=flatuv()*1500.,e=vec2(.35,0.); float a=leather(p); vec3 t=normalize(cross(n,vec3(.31,.8,.52))),b=cross(n,t); n=normalize(n-(t*(leather(p+e)-a)+b*(leather(p+e.yx)-a))*k*.55); base*=mix(1.,.86+.24*a,k); }
       base*=.93+.14*vn(flatuv()*140.); vec3 c=shade(base,mix(.52,.22,nail),0.,n,V,lp,1.); // кожа чуть просвечивает: мягкий тёплый край
-      float rim=pow(1.-max(dot(n,V),0.),3.); c+=base*vec3(1.,.42,.28)*(uAmb*.10+AMB*.8+.004)*(.35+rim)*vB.y; gl_FragColor=vec4(c,1.); }`, { ...UC }), slv = m('Sleeve', 1);
+      float rim=pow(1.-max(dot(n,V),0.),3.); c+=base*vec3(1.,.42,.28)*(uAmb*.10+AMI*.8+.004)*(.35+rim)*vB.y; gl_FragColor=vec4(c,1.); }`, { ...UC }), slv = m('Sleeve', 1);
   const tubeG = (r0, r1, fold, cuff, seed) => { // рукав: складки гуще у запястья и локтя, на краю вязаная манжета; ось y от 0 до 1
     const nu = 56, nv = 72, P = [], Q = [], I = [], hsh = rng(seed), W = Array.from({ length: 11 }, () => [hsh(), hsh() * 6.28, .035 + hsh() * .05, .35 + hsh() * .65, hsh() * 6.28]);
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const t = j / nv, a = i / nu * 6.2832, wrist = cuff ? smooth(.45, .86, t) : smooth(.5, 1, t), el = smooth(.4, 0, t); let f = 0; for (const [y, ph, w, am, tw] of W) { const c = y + .055 * Math.sin(a + ph) + .02 * Math.sin(2 * a + tw), d = (t - c) / w; f += am * Math.exp(-d * d * 4) * (.45 + .55 * Math.cos(a - ph)); }
