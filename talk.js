@@ -64,7 +64,7 @@ async function vcCall(id) { // звонит тот, у кого номер бо�
   const p = vcPeer(id, Math.random().toString(36).slice(2, 10)); try { const tr = p.tr = p.pc.addTransceiver('audio', { direction: 'sendrecv' }); await tr.sender.replaceTrack(vcTrack(id)); await p.pc.setLocalDescription(await p.pc.createOffer()); vcRate(tr); await vcGather(p.pc); if (VC.peers.get(id) === p) await vcSend(id, { k: p.k, t: 'o', s: p.pc.localDescription.sdp }); } catch (e) { console.warn('голос', e); if (VC.peers.get(id) === p && !p.dead) vcFail(p); }
 }
 async function vcSig(v) {
-  let m; try { m = JSON.parse(v.d); } catch (e) { return; } const id = String(v.f || ''); if (shMail(id, m)) return; if (!VC.on || !m || typeof m.s !== 'string' || id === NET.id) return;
+  let m; try { m = JSON.parse(v.d); } catch (e) { return; } const id = String(v.f || ''); if (runMail(id, m) || shMail(id, m)) return; if (!VC.on || !m || typeof m.s !== 'string' || id === NET.id) return;
   if (m.t === 'a') { const p = VC.peers.get(id); if (p && p.k === m.k && p.pc.signalingState === 'have-local-offer') p.pc.setRemoteDescription({ type: 'answer', sdp: m.s }).catch(e => console.warn('голос', e)); return; }
   if (m.t !== 'o' || id < NET.id || VC.peers.size >= NMAX && !VC.peers.has(id)) return; const p = vcPeer(id, String(m.k));
   try { await p.pc.setRemoteDescription({ type: 'offer', sdp: m.s }); const tr = p.tr = p.pc.getTransceivers()[0]; tr.direction = 'sendrecv'; await tr.sender.replaceTrack(vcTrack(id)); await p.pc.setLocalDescription(await p.pc.createAnswer()); vcRate(tr); await vcGather(p.pc); if (VC.peers.get(id) === p) await vcSend(id, { k: p.k, t: 'a', s: p.pc.localDescription.sdp }); } catch (e) { console.warn('голос', e); if (VC.peers.get(id) === p && !p.dead) vcFail(p); }

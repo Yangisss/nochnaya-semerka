@@ -118,8 +118,8 @@ function carGeo(p, buf, scale, o = 0) { // одна часть модели из
   g.setIndex(new THREE.BufferAttribute(p.w ? new Uint32Array(buf, o + p.ix, p.i) : new Uint16Array(buf, o + p.ix, p.i), 1)); return g;
 }
 async function loadCar(progress) {
-  const get = async (u, t) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return r[t](); };
-  const j = await get('car/semerka.json', 'json'), r = await fetch('car/semerka.js'); if (!r.ok) throw Error('semerka.js ' + r.status);
+  const get = async (u, t) => (await fetchTry(u))[t]();
+  const j = await get('car/semerka.json', 'json'), r = await fetchTry('car/semerka.js');
   const last = j.parts[j.parts.length - 1], size = (last.ix + last.i * (last.w ? 4 : 2)) * 4 / 3, out = []; let n = 0;
   if (r.body) for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; out.push(value); n += value.length; progress(Math.min(.8, n / size * .8)); } else out.push(new Uint8Array(await r.arrayBuffer()));
   const txt = await new Blob(out).text(), raw = atob(txt.slice(txt.indexOf('"') + 1, txt.lastIndexOf('"'))), u8 = new Uint8Array(raw.length); for (let i = 0; i < u8.length; i++) u8[i] = raw.charCodeAt(i);
@@ -127,7 +127,7 @@ async function loadCar(progress) {
   await Promise.all(['left', 'right', 'hood', 'roof', 'plate', 'badge'].map(async k => { const t = tex[k] = await tl.loadAsync(`car/t_${k}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }));
   progress(.9);
   for (const p of j.parts) p.geo = carGeo(p, buf, j.scale);
-  await loadHands(); return { parts: j.parts, tex };
+  await loadHands().catch(e => console.warn('руки не загрузились', e)); return { parts: j.parts, tex };
 }
 
 function navDraw(g, bg, dir, dist, sp, sharp) { // стрелка поворота и метры до него, 384 на 216

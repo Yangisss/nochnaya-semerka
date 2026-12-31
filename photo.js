@@ -36,7 +36,7 @@ function photoCam(dt) {
   const q = world.road.find(cam.position.x, cam.position.z, car.s), g = world.road.pos(q.s, q.u).y + .25; if (cam.position.y < g) cam.position.y = g; // не под снег
   cam.up.set(0, 1, 0); cam.lookAt(tmp.set(x, y, z)); cam.rotateZ(PH.roll * Math.PI / 180); G.cut = 1;
 }
-function phShot() {
+function phShot() { qGot('shot', 1);
   render(.016); const c = $('c'), d = new Date(), p = n => String(n).padStart(2, '0'), name = `semerka-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`; // снимок берётся сразу после кадра: потом браузер очищает холст
   c.toBlob(b => {
     if (!b) return toast('Снимок не получился, попробуйте ещё раз'); const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000); toast('Снимок сохранён в загрузки');

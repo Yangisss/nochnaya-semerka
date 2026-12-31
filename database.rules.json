@@ -7,15 +7,22 @@
       ".indexOn": ["s", "b", "p"],
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['n', 's', 't'])",
+        ".validate": "newData.hasChildren(['n', 's', 'p', 't'])",
         "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
-        "s": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000000 && (!data.exists() || newData.val() >= data.val())" },
+        "s": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000000 && (!data.exists() || newData.val() >= data.val()) && newData.val() <= newData.parent().child('p').val()" },
         "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 90" },
-        "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50000000 && (!data.exists() || newData.val() >= data.val())" },
-        "p": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() || newData.val() >= data.val())" },
-        "k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() || newData.val() >= data.val())" },
+        "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50000000 && (!data.exists() || newData.val() >= data.val()) && newData.val() <= newData.parent().child('p').val()" },
+        "p": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() ? newData.val() <= 3000000 : (newData.val() >= data.val() && newData.val() - data.val() <= 20000 + (now - data.parent().child('t').val()) * 0.9))" },
+        "k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && (!data.exists() ? newData.val() <= 3000000 : (newData.val() >= data.val() && newData.val() - data.val() <= 5000 + (now - data.parent().child('t').val()) * 0.07))" },
         "t": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
+      }
+    },
+    "save": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && newData.val().length <= 4000"
       }
     },
     "online": {

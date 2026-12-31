@@ -7,6 +7,8 @@ const CH = 64;           // длина куска дороги
 const ROAD = 4.6;        // полуширина дороги
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const fetchTry = async (u, n = 3) => { for (let i = 1; ; i++) try { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return r; } catch (e) { if (i >= n) throw e; await new Promise(k => setTimeout(k, 500 * i)); } }; // сеть моргнула: пробуем ещё
+const warm = (o, c, s) => R.compileAsync(o, c, s).catch(e => console.warn('шейдеры', e)); // шейдеры собираются в фоне: если собрать их посреди кадра, вкладка замирает на секунды, а у браузера может упасть видеопроцесс
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function rng(seed) {
   return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -129,9 +131,11 @@ function makeSnowTex() {
 }
 
 // ---------- Дорога ----------
+// Виды дорог: самая короткая прямая и разброс, радиус и разброс, угол и разброс, высота холмов, скорость трафика. Первая без изменений: по ней едут комнаты
+const ROADS = [[30, 190, 48, 150, .45, 1.5, 1, 1], [12, 60, 44, 38, .75, .85, 1.9, .72], [130, 420, 140, 220, .28, .55, .55, 1.2]];
 class Road {
-  constructor(seed) {
-    this.r = rng(seed); this.x = [0]; this.z = [0]; this.h = [0]; this.k = [0];
+  constructor(seed, type = 0) {
+    this.type = type; this.T = ROADS[type] || ROADS[0]; this.tv = this.T[7]; this.r = rng(seed); this.x = [0]; this.z = [0]; this.h = [0]; this.k = [0];
     this.turns = []; this.len = 0; this.queue(70, 0);
   }
   queue(len, k, ease = 0) {
@@ -146,17 +150,17 @@ class Road {
   }
   ensure(s) {
     while (this.len < s) {
-      const r = this.r, h = this.h[this.h.length - 1];
-      this.queue(30 + r() * r() * 190, 0);
+      const r = this.r, h = this.h[this.h.length - 1], T = this.T;
+      this.queue(T[0] + r() * r() * T[1], 0);
       // курс держим в пределах ±80°, чтобы дорога не пересекала саму себя
       let dir = Math.abs(h) > .45 ? -Math.sign(h) : (r() < .5 ? -1 : 1);
-      const room = 1.4 - h * dir, R = 48 + r() * r() * 150;
-      const ang = clamp(.45 + r() * 1.5, .4, room), ease = .3, L = ang * R / (1 - ease);
+      const room = 1.4 - h * dir, R = T[2] + r() * r() * T[3];
+      const ang = clamp(T[4] + r() * T[5], Math.min(.4, T[4]), room), ease = .3, L = ang * R / (1 - ease);
       this.turns.push({ s: this.len, e: this.len + L, dir, R, ang });
       this.queue(L, dir / R, ease);
     }
   }
-  y(s) { return 2.2 * Math.sin(s * .0061) + 1.3 * Math.sin(s * .0137 + 1) - 1.3 * Math.sin(1); }
+  y(s) { return this.T[6] * (2.2 * Math.sin(s * .0061) + 1.3 * Math.sin(s * .0137 + 1) - 1.3 * Math.sin(1)); }
   at(s) { // точка оси и направление
     this.ensure(s + 40); s = Math.max(0, s);
     const i = s / STEP | 0, t = s / STEP - i;
@@ -276,9 +280,9 @@ class World {
     this.reset(seed);
   }
   weld(g) { const P = g.attributes.position, m = new Map(), v = [], ix = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(q => q.toFixed(3)).join(); if (!m.has(k)) { m.set(k, v.length / 3); v.push(P.getX(i), P.getY(i), P.getZ(i)); } ix.push(m.get(k)); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); q.setIndex(ix); q.computeVertexNormals(); return q; }
-  reset(seed) {
+  reset(seed, type = 0) {
     this.tc = new Map();
-    this.road = new Road(seed); this.seed = seed; for (const c of this.chunks) { c.idx = -1; c.ready = false; }
+    this.road = new Road(seed, type); this.seed = seed; for (const c of this.chunks) { c.idx = -1; c.ready = false; }
     this.trail.n = 0; this.trail.geo.attributes.aA.array.fill(0); this.trail.geo.attributes.aA.needsUpdate = true;
     for (const p of this.puffs.list) p.life = 0; for (const p of this.clods.list) p.on = 0; this.grains.life.fill(0); this.props.list.length = 0;
   }
@@ -436,7 +440,7 @@ class World {
     for (const c of this.chunks) { c.sg.visible = !!c.ready && c.idx >= cc - 1 && c.idx <= cc + 1 && this.seen(c); c.sg.position.copy(c.g.position); } U.uHS.value = null; U.uHSo.value = 0; R.setRenderTarget(this.hrt); R.clear(); R.render(this.hs, q); U.uHS.value = this.hrt.depthTexture; U.uHSo.value = 1; }
   woods(idx) { // где стоят ели на куске дороги; считается заранее и для соседей, чтобы тени не обрывались
     if (idx < 0) return { t: [] }; if (this.tc.has(idx)) return this.tc.get(idx); const R = this.road, s0 = idx * CH, r = rng(this.seed * 131 + idx * 977), t = []; R.ensure(s0 + CH + 60); const house = idx > 1 && r() < .22, side = r() < .5 ? 1 : -1;
-    for (let i = 0; i < 150; i++) { const sd = i % 2 ? 1 : -1, near = i < 56, s = s0 + r() * CH, u = sd * (near ? 9 + r() * 6.5 : 14.5 + r() * 26); let h = near ? 6 + r() * 10 : 11 + r() * 10; if (r() < .16) h *= .3; const e = { s, u, h, near, a: r() * 6.28, w: .85 + r() * .4, k: .8 + r() * .5, v: r() * 3 | 0 }; if (house && sd === side && Math.abs(s - s0 - 32) < 13 && Math.abs(u) < 27) continue; if (R.k[Math.min(R.k.length - 1, s / STEP | 0)] * u > .85) continue; if (Math.abs(u) - h * .19 < ROAD + 1.4) continue; t.push(e); }
+    for (let i = 0; i < 150; i++) { const sd = i % 2 ? 1 : -1, near = i < 56, s = s0 + r() * CH, u = sd * (near ? 9 + r() * 6.5 : 14.5 + r() * 26); let h = near ? 6 + r() * 10 : 11 + r() * 10; if (r() < .16) h *= .3; const e = { s, u, h, near, a: r() * 6.28, w: .85 + r() * .4, k: .8 + r() * .5, v: r() * 3 | 0 }; if (house && sd === side && Math.abs(s - s0 - 32) < 13 && Math.abs(u) < 27) continue; if (R.k[Math.min(R.k.length - 1, s / STEP | 0)] * u > .85) continue; if (Math.abs(u) - h * .19 < ROAD + 1.4) continue; if (R.type === 2) { const g = Math.sin(s * .011 + sd * 2 + this.seed) + Math.sin(s * .029 + sd); if (Math.abs(u) < 17 ? r() > .05 : g < .9 || r() > .6) continue; } /* в поле лес только островками */ t.push(e); }
     const o = { t, house, side }; this.tc.set(idx, o); if (this.tc.size > 40) this.tc.delete(this.tc.keys().next().value); return o; }
   shade(rt, trees, lamps, s0) { // тени елей от четырёх ближних фонарей, по каналу на фонарь
     if (!this.shG) { const q = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1, 1, 12); q.index = b.index; q.setAttribute('position', b.attributes.position); q.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array(460 * 4), 4)); this.shG = q; this.shM = new THREE.Mesh(q, this.mShade); this.shM.frustumCulled = false; this.shS = new THREE.Scene(); this.shS.add(this.shM); this.shC = new THREE.Camera(); }

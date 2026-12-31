@@ -1,7 +1,7 @@
 // Небо и время суток: солнце, луна, звёзды, облака, северное сияние, цвет дымки и тени от главного света.
 // Всё выводится из одного числа S.sky.t (часы от 0 до 24): высота солнца выбирает цвета из таблицы SKEY, остальное — настройки игрока.
 'use strict';
-const SKY = { dirty: 1, el: -30, day: 0, c: null, at: null, sd: null, ver: '', hold: 0, live: 0, i: -1, dyn: null };
+const SKY = { dirty: 1, el: -30, day: 0, c: null, at: null, sd: null, ver: '', hold: 0, live: 0, i: -1, dyn: null, bm: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0) };
 // высота солнца в градусах → цвета: zen верх неба, hor низ, glo сияние вокруг солнца, amb свет от неба, sun прямой свет, cl облака на свету, cd облака в тени
 const SKEY = [
   [-14, { zen: [.0085, .0150, .0365], hor: [.0128, .0220, .0465], glo: [.010, .013, .018], amb: [.017, .027, .052], sun: [0, 0, 0], cl: [.030, .040, .062], cd: [.0105, .0155, .0290], nt: 1 }],
@@ -99,8 +99,8 @@ function skyProxy(kind) { // силуэт для тени: сотня треуг
 }
 function skyDyn(lod) {
   const D = U.uDO.value, cock = G.cam === 0 && !FT.on && G.mode === 'drive'; D.x = 0; if (lod === 0) return; const f = footPose(), near = (x, z) => Math.hypot(x - f.x, z - f.z) < 15, men = [FT.on && FT.me, ...[...NET.all.values()].map(o => o.m)].filter(m => m && m.g && near(m.x, m.z));
-  if (!SKY.drt) { SKY.drt = SKY.mk(1024); SKY.ds = new THREE.Scene(); SKY.px = [0, 1, 2].map(k => { const m = new THREE.InstancedMesh(skyProxy(k), world.mSurfS, 9); m.frustumCulled = false; SKY.ds.add(m); return m; }); }
-  const n = [0, 0, 0], put = (c, k) => SKY.px[k].setMatrixAt(n[k]++, c.matrixWorld); put(view.car, car.kind); for (const o of [...NET.all.values(), ...trCars()]) if (o.v && near(o.x, o.z) && n[o.v.kind] < 9) put(o.v.car, o.v.kind); SKY.px.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
+  if (!SKY.drt) { SKY.drt = SKY.mk(1024); SKY.ds = new THREE.Scene(); SKY.px = [0, 1, 2].map(k => { const m = new THREE.InstancedMesh(skyProxy(k), world.mSurfS, 9); m.frustumCulled = false; SKY.ds.add(m); return m; }); SKY.bx = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), world.mSurfS, 12); SKY.bx.frustumCulled = false; SKY.ds.add(SKY.bx); }
+  const n = [0, 0, 0], put = (c, k) => SKY.px[k].setMatrixAt(n[k]++, c.matrixWorld); put(view.car, car.kind); for (const o of [...NET.all.values(), ...trCars()]) if (o.v && near(o.x, o.z) && n[o.v.kind] < 9) put(o.v.car, o.v.kind); { let i = 0; for (const o of trSolid()) if (o.box && i < 12 && Math.hypot(o.x - f.x, o.z - f.z) < 20) SKY.bx.setMatrixAt(i++, SKY.bm.compose(tmp2.set(o.x, o.v.car.position.y + .45 + o.box[2] / 2, o.z), q1.setFromAxisAngle(SKY.up, o.h), tmp.set(o.box[0] * 2, o.box[2] - .5, o.box[1] * 2))); SKY.bx.count = i; SKY.bx.instanceMatrix.needsUpdate = true; } SKY.px.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
   const h = FT.on ? 9 : 8, c = SKY.dc, y = FT.on ? FT.me.y : view.car.position.y; if (c.top !== h) { c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
   tmp2.set(f.x, y + .6, f.z); c.position.copy(tmp2).addScaledVector(U.uSunD.value, 30); c.up.set(0, 1, 0); c.lookAt(tmp2); c.updateMatrixWorld(); U.uDVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); U.uDH.value = null; R.setRenderTarget(SKY.drt); R.clear(); R.render(SKY.ds, c); for (const m of men) skyMan(m.g, c); const r = car.moto && view.rig && !FT.on ? view : null; if (r) skyMan({ v: r }, c); for (const o of NET.all.values()) if (o.v && o.v.moto && o.v.rig && !(o.n.ft) && near(o.x, o.z)) skyMan({ v: o.v }, c);
   U.uDH.value = SKY.drt.depthTexture; D.x = 1;

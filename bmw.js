@@ -42,13 +42,13 @@ const B1 = v3(), B2 = v3(), BQ = new THREE.Quaternion(), BM = new THREE.Matrix4(
 
 let bmwJob = null, bmwMir = null;
 async function loadBmw(progress = () => { }) {
-  const r = await fetch('car/bmw.bin?v=1'); if (!r.ok) throw Error('bmw.bin ' + r.status); const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; progress(.7);
+  const r = await fetchTry('car/bmw.bin?v=1'), buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; progress(.7);
   const tl = new THREE.TextureLoader(), [tail, wood] = await Promise.all(['tail', 'wood'].map(k => tl.loadAsync(`car/bmw_${k}.webp`))); for (const t of [tail, wood]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   for (const k in h.mats) CMAT[k] = h.mats[k][0]; for (const p of h.parts) p.geo = carGeo(p, buf, h.scale, o); const c = garCv(1000, 215); garPlateUa(c, 'FLY 464'); progress(1);
   return { h, parts: h.parts, tex: { tail, wood, plate: garTex(c) } };
 }
 function needBmw(progress) { // собирается один раз: своя машина и образец для чужих
-  return bmwJob || (bmwJob = loadBmw(progress).then(d => { const v = VEH[2] = buildCar(d, bmwMir, BMW); v.plate0 = d.tex.plate; v.car.visible = false; main.add(v.car); return v; }).catch(e => { bmwJob = null; throw e; })); }
+  return bmwJob || (bmwJob = loadBmw(progress).then(async d => { const v = VEH[2] = buildCar(d, bmwMir, BMW); v.plate0 = d.tex.plate; v.car.visible = false; VEH[2] = null; await warm(v.car, cam, main); main.add(v.car); return VEH[2] = v; }).catch(e => { bmwJob = null; throw e; })); }
 function garPlateUa(c, txt) { // украинский номер, как на модели
   const g = c.getContext('2d'), W = c.width, H = c.height; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e9eaec'; g.fillRect(0, 0, W, H); g.fillStyle = '#0b3fa8'; g.fillRect(0, 0, 92, H); g.fillStyle = '#1f6fe0'; g.fillRect(20, 34, 52, 20); g.fillStyle = '#f2c21a'; g.fillRect(20, 54, 52, 20); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '700 46px "Sofia Sans",Arial'; g.fillText('UA', 46, 160);
   g.strokeStyle = '#101113'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10); g.fillStyle = '#101113'; g.font = '700 186px "Sofia Sans",Arial'; g.fillText(txt, 92 + (W - 92) / 2, H / 2 + 12, W - 150); }

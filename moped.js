@@ -3,7 +3,7 @@
 const MOTO = { base: .585, rf: .235, rr: .244, hw: .30, hl: .92, bal: .90, max: 1.32 }; // bal: угол, на котором мопед сам стоит на заднем колесе; max: дальше задевает снег хвостом
 
 async function loadMoped(progress = () => { }) {
-  const r = await fetch('moped/moped.bin'); if (!r.ok) throw Error('moped.bin ' + r.status); const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; progress(.7);
+  const r = await fetchTry('moped/moped.bin'), buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; progress(.7);
   const tl = new THREE.TextureLoader(), [map, nrm] = await Promise.all(['rider', 'rider_n'].map(k => tl.loadAsync('moped/' + k + '.webp'))); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = nrm.anisotropy = 8;
   const geo = d => {
     const p = new Int16Array(buf, o + d.p, d.n * 4), q = new Int8Array(buf, o + d.nn, d.n * 4), P = new Float32Array(d.n * 3), N = new Float32Array(d.n * 3), T = new Float32Array(d.n), A = new Float32Array(d.n);
