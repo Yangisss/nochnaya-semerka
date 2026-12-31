@@ -1,7 +1,7 @@
 // Быстрая проверка перед выкладкой: node tests/check.cjs. Без браузера и без установки пакетов.
 // Ловит то, что ломает сайт целиком: ошибку в коде, забытый файл, одинаковые имена, испорченные правила базы, сбой в деньгах и письмах про гонку.
 'use strict';
-const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8'); let bad = 0;
+const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); let bad = 0;
 const ok = (c, s) => { if (!c) { bad++; console.log('ОШИБКА: ' + s); } }, is = (a, b, s) => ok(JSON.stringify(a) === JSON.stringify(b), `${s}: вышло ${JSON.stringify(a)}, ждали ${JSON.stringify(b)}`);
 // файлы страницы на месте, скрипты читаются и не спорят за имена
 const html = rd('index.html'), src = [...html.matchAll(/<script src="([^":]+?)(?:\?v=\d+)?"/g)].map(m => m[1]), refs = [...src, ...[...html.matchAll(/(?:href)="((?:img\/|style)[^"?]+)/g)].map(m => m[1]), 'img/preview.jpg'];
@@ -17,7 +17,7 @@ if (R) { ok(R['.read'] === false && R['.write'] === false, 'база откры�
 // деньги, задания и письма: код игры с заглушками вместо браузера и графики
 const stub = () => { const f = function () { }; return new Proxy(f, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'length' ? 0 : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'prototype' ? t.prototype : box, apply: () => box, construct: () => box, set: () => true }); }, box = stub();
 const store = {}, C = vm.createContext({ console, Math, Date, JSON, performance, setTimeout: () => 0, clearTimeout() { }, THREE: box, localStorage: { getItem: k => k in store ? store[k] : null, setItem: (k, v) => store[k] = v }, out: [] });
-C.window = C; const cut = (f, a, b) => { const s = rd(f), i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) { ok(0, `${f}: не нашёл «${a}»`); return ''; } return s.slice(i, j); };
+C.window = C; const cut = (f, a, b) => { const s = rd(f), i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) { ok(0, `${f}: не нашёл «${a}»`); return ''; } return s.slice(i, j) + '\n'; };
 try {
   vm.runInContext(cut('world.js', 'const ROAD =', '\n') + cut('world.js', 'const clamp', '\n') + cut('world.js', 'const lerp', '\n') + cut('world.js', 'const smooth', '\n') + cut('world.js', 'function rng', '\n}')+'}' + `
     const toast=s=>out.push(s),num=n=>String(n),km=m=>m/1000,esc=String,snd={tock(){},thump(){},knock(){}},G={mode:'drive',t:0,dr:0},car={kind:0,sp:0,s:100},view={},FT={on:0},RD={on:0},NET={on:1,id:'me-0000',all:new Map()},SKY={day:0},BRD={},TALK={hide:new Set()},uidOf=id=>id.split('-')[0],srv=()=>1e6,SMAX=1e6,RIMS=[...'01234567'].map(i=>['д'+i,[1,1,1]]),draw=()=>{},best=()=>{},lbSend=()=>{},garS=()=>S,garK=k=>k,garApply=()=>{},setVeh=()=>{},from='menu',tab='',trCars=()=>[];
