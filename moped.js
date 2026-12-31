@@ -35,14 +35,14 @@ function buildMoped(data, man = 0) { // man: только человек, без
 
   // ---- водитель: кости стоят по миру, поэтому поза это положение и поворот каждой кости относительно стойки
   const B = h.bones, NB = B.length, ix = Object.fromEntries(B.map((b, i) => [b[0], i])), rest = B.map(b => v3(b[2], b[3], b[4])), tail = B.map(b => v3(b[5], b[6], b[7])), pos = B.map(() => v3()), rot = B.map(Qn), off = B.map((b, i) => b[1] < 0 ? v3() : rest[i].clone().sub(rest[b[1]])), uB = Array.from({ length: NB * 3 }, () => new THREE.Vector4()), jk = { value: new THREE.Vector4(0, 0, 0, 0) }; if (man) wl.clear(); // jk: цвет куртки и сколько его
-  const rM = mat(/* glsl */`attribute float kind; attribute vec4 bi,bw,bl; uniform vec4 uB[${NB * 3}]; uniform float uBl; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB; varying float vK;
-    void main(){ vec4 a=vec4(position+bl.xyz*(uBl*${(h.bs * 127).toFixed(5)}),1.),X=vec4(0.),Y=X,Z=X; for(int i=0;i<4;i++){ int k=int(bi[i]+.5)*3; X+=uB[k]*bw[i]; Y+=uB[k+1]*bw[i]; Z+=uB[k+2]*bw[i]; }
+  const rM = mat(/* glsl */`attribute float kind; attribute vec4 bi,bw,bl; uniform vec4 uB[${NB * 3}]; uniform float uBl; varying vec2 vAr; varying vec3 vP,vN,vO,vM; varying vec2 vT,vB; varying float vK;
+    void main(){ vAr=vec2(0.); for(int i=0;i<4;i++){ int k=int(bi[i]+.5); ${[['x', 'upperarm_'], ['y', 'hand_']].map(([c, b]) => `if(${['l', 'r'].map(s => `k>=${ix[b + s]}&&k<${s === 'l' ? ix.clavicle_r : ix.neck_01}`).join('||')}) vAr.${c}+=bw[i];`).join(' ')} } vec4 a=vec4(position+bl.xyz*(uBl*${(h.bs * 127).toFixed(5)}),1.),X=vec4(0.),Y=X,Z=X; for(int i=0;i<4;i++){ int k=int(bi[i]+.5)*3; X+=uB[k]*bw[i]; Y+=uB[k+1]*bw[i]; Z+=uB[k+2]*bw[i]; }
       vec3 p=vec3(dot(X,a),dot(Y,a),dot(Z,a)),n=vec3(dot(X.xyz,normal),dot(Y.xyz,normal),dot(Z.xyz,normal)); vK=kind; vO=position; vM=normal; vB=vec2(.12,1.); vT=uv; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-    MOTO_FS + /* glsl */`uniform sampler2D uMap,uNrm; uniform vec4 uJk; varying float vK;
-    void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN)*(gl_FrontFacing?1.:-1.),base=texture2D(uMap,vT).rgb,t=texture2D(uNrm,vT).rgb; if(uJk.a>0.&&vK<.5&&vO.y>.98) base=mix(base,uJk.rgb*(.55+4.*base.r),uJk.a*smoothstep(.98,1.0,vO.y)*smoothstep(.10,.05,max(base.r,max(base.g,base.b))));
+    MOTO_FS + /* glsl */`uniform sampler2D uMap,uNrm; uniform vec4 uJk; uniform float uAr,uIn; varying float vK; varying vec2 vAr;
+    void main(){ if(uAr>2.5?vO.y>1.485&&vAr.x<.5:uAr>1.5?vAr.y>.55:uAr>.5&&(vAr.x>.62||vO.y>1.485)) discard; /* uAr: 1 сам себе из глаз, без рук и капюшона; 2 без кистей, вместо них руки из hands.js; 3 из глаз пассажира, с руками */  vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN)*(gl_FrontFacing?1.:-1.),base=texture2D(uMap,vT).rgb,t=texture2D(uNrm,vT).rgb; if(uJk.a>0.&&vK<.5&&vO.y>.98) base=mix(base,uJk.rgb*(.55+4.*base.r),uJk.a*smoothstep(.98,1.0,vO.y)*smoothstep(.10,.05,max(base.r,max(base.g,base.b))));
       vec3 dx=dFdx(vP),dy=dFdy(vP); vec2 u=dFdx(vT),v=dFdy(vT); vec3 a=cross(dy,n),b=cross(n,dx),T=a*u.x+b*v.x,Bt=a*u.y+b*v.y; float q=max(dot(T,T),dot(Bt,Bt)); vec2 m=t.rg*2.-1.; if(q>1e-12&&vK!=2.) n=normalize(T*inversesqrt(q)*m.x+Bt*inversesqrt(q)*m.y+n*sqrt(max(1.-dot(m,m),.05)));
-      vec3 c=shade(base,clamp(t.b,.06,1.),0.,n,V,lp,0.); if(vK>2.5&&vK<3.5){ float r=1.-max(dot(n,V),0.); c+=base*vec3(1.,.42,.28)*(uAmb*.08+AMB*.6)*(.3+r*r*r); } // кожа чуть просвечивает
-      if(vK>3.5) c+=base*smoothstep(.55,.8,dot(base,vec3(.333)))*vec3(3.4,3.7,4.2); gl_FragColor=vec4(c,1.); }`, { uB: { value: uB }, uJk: jk, uBl: { value: 0 }, uMap: { value: data.map }, uNrm: { value: data.nrm }, ...UC }, { side: THREE.DoubleSide });
+      vec3 c=shade(base,clamp(t.b,.06,1.),0.,n,V,lp,uIn); if(vK>2.5&&vK<3.5){ float r=1.-max(dot(n,V),0.); c+=base*vec3(1.,.42,.28)*(uAmb*.08+AMB*.6)*(.3+r*r*r); } // кожа чуть просвечивает
+      if(vK>3.5) c+=base*smoothstep(.55,.8,dot(base,vec3(.333)))*vec3(3.4,3.7,4.2); gl_FragColor=vec4(c,1.); }`, { uB: { value: uB }, uJk: jk, uAr: { value: 0 }, uIn: { value: 0 }, uBl: { value: 0 }, uMap: { value: data.map }, uNrm: { value: data.nrm }, ...UC }, { side: THREE.DoubleSide });
   const rm = data.rider.map(g => add(g, rM, wl)); car.traverse(o => { o.frustumCulled = false; });
 
   // ---- поза
@@ -102,7 +102,7 @@ function buildMoped(data, man = 0) { // man: только человек, без
 
   const none = () => { }, u = v => ({ value: v });
   return {
-    moto: 1, car, body, fr: wl, rider(on) { F.off = !on; for (const m of rm) m.visible = !!on; }, rig: { skin: rm.slice(0, 2), ix, pos, rot, rest, LIMB, limb, hold, turn, fist, flush, wl, ln, jk, F }, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
+    moto: 1, car, body, fr: wl, rider(on) { F.off = !on; for (const m of rm) m.visible = !!on; }, rig: { all: rm, skin: rm.slice(0, 2), ix, pos, rot, rest, LIMB, limb, hold, turn, fist, flush, wl, ln, jk, F }, eyeO, eye: v3(), nav: {}, pine: new THREE.Object3D(), mirs: [], wsM: { uniforms: { uS: u(v3()), uW: u(0), uL: u(v3()) } }, pose, F, SEAT, lamp: [0, .675, .50], tail: [0, .73, -.86], dent: none, fix: none, plates: none, hands: none, gauges: none, wipe: none, wheels: none, drawNav: none, drawRadio: none,
     view(cock) { UC.uCock.value = 0; rm[1].visible = rm[2].visible = !cock && !F.off; }, lights(on, brake) { mU.uOn.value = on ? 1 : 0; mU.uTl.value = .25 + 2.6 * brake; },
   };
 }

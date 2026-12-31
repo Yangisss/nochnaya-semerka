@@ -11,13 +11,14 @@ const KS = { kind: 0, pre: 'ph.', tag: '', db: '', slot: SLOT, ppm: PPM, img: {}
   uv: (k, q) => isSide(k) ? [(q.z + 2.2) / 4.1, (q.y - .15) / .8] : k === 'h' ? [(q.x + .72) / 1.44, 1 - (q.z - .75) / 1.15] : [(q.x + .6) / 1.2, (q.z + .75) / 1.25] };
 const KB = { kind: 2, pre: 'bmw.ph.', tag: 'b', db: 'b.', slot: { l: ['Левый борт', 'uPhL', 2550, 400, -1, 1], r: ['Правый борт', 'uPhR', 2550, 400, 1, 1], h: ['Капот', 'uPhH', 1024, 832, 1, 1], t: ['Крыша', 'uPhT', 1024, 1216, -1, 1] }, ppm: { l: 500, r: 500, h: 640, t: 800 }, img: {}, sets: {}, jk: [1100, 0], sty: [2, 1],
   plane: { l: [1, 0, 0, .92], r: [-1, 0, 0, .92], h: [0, 1, 0, .84], t: [0, 1, 0, 1.38] }, uv: (k, q) => isSide(k) ? [(q.z + 2.6) / 5.1, (q.y - .2) / .8] : k === 'h' ? [(q.x + .8) / 1.6, 1 - (q.z - .92) / 1.3] : [(q.x + .64) / 1.28, (q.z + 1.22) / 1.52] }; // те же числа в BMW.fn.kit (bmw.js)
-const garKit = () => car && car.kind === 2 ? KB : KS, kitS = K => K.kind ? S.bmw : S, garAny = () => Object.keys(KS.img).length + Object.keys(KB.img).length;
+const garKind = () => RD.on ? RD.own.kind : car ? car.kind : 0; // своя машина, даже когда едем пассажиром
+const garKit = () => garKind() === 2 ? KB : KS, kitS = K => K.kind ? S.bmw : S, garAny = () => Object.keys(KS.img).length + Object.keys(KB.img).length;
 const PH0 = () => ({ s: 100, x: 0, y: 0, a: 0, z: 0, f: 0, b: 0 }), PMAX = 1600; // масштаб, сдвиг, поворот, на весь борт, зеркально, ярче
 
 // ---- Цвет и пакет для онлайна: старые версии игры увидят просто цвет ----
 const lin1 = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, HEX = /^#[0-9a-f]{6}$/i;
 const hexTint = n => [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.max(.004, lin1(v / 255)));
-const garS = () => car && car.kind === 2 ? S.bmw : S, garK = k => car.kind === 2 ? 'bmw.' + k : k; // у бумера свои цвет, диски, развал и номер
+const garS = () => garKind() === 2 ? S.bmw : S, garK = k => car.kind === 2 ? 'bmw.' + k : k; // у бумера свои цвет, диски, развал и номер
 const garTint = (q = garS()) => HEX.test(q.clr) ? hexTint(parseInt(q.clr.slice(1), 16)) : (TINT[q.col] || TINT[0])[1];
 const garPack = (q = garS()) => (TINT[q.col] ? q.col : 0) + 8 * (STYLES[q.sty] ? q.sty : 0) + 32 * (RIMS[q.rim] ? q.rim : 0) + (HEX.test(q.clr) ? 256 * (parseInt(q.clr.slice(1), 16) + 1) : 0);
 function garUnpack(v) { v = Number.isInteger(v) && v >= 0 && v <= 256 * 16777217 ? v : 0; const c = v % 8, sty = (v / 8 | 0) % 4, rim = (v / 32 | 0) % 8, x = Math.floor(v / 256); return { tint: x ? hexTint(x - 1) : (TINT[c] || TINT[0])[1], sty: STYLES[sty] ? sty : 0, rim: RIMS[rim] ? rim : 0 }; }
@@ -69,7 +70,7 @@ function garDo() { // раз в кадр: перерисовать только 
   GAR.dirty.clear(); }
 const garAll = K => { for (const q in K.slot) GAR.dirty.add(K.tag + q); };
 function garApply(k) { // что перерисовать после настройки k
-  const q = garS(), V = VEH[car.kind === 2 ? 2 : 0]; if (k && k.startsWith('bmw.')) { k = k.slice(4); if (k === 'plate') GAR.dirty.add('plate2'); else if (k === 'sty') garAll(KB); else if (k.startsWith('ph.')) GAR.dirty.add('b' + k.split('.')[1]); } else if (!k) { GAR.dirty.add('plate2'); garAll(KB); }
+  if (RD.on) return;   const q = garS(), V = VEH[car.kind === 2 ? 2 : 0]; if (k && k.startsWith('bmw.')) { k = k.slice(4); if (k === 'plate') GAR.dirty.add('plate2'); else if (k === 'sty') garAll(KB); else if (k.startsWith('ph.')) GAR.dirty.add('b' + k.split('.')[1]); } else if (!k) { GAR.dirty.add('plate2'); garAll(KB); }
   if (k === 'col') { q.clr = ''; save(); } if (!k || k === 'col' || k === 'clr') UC.uTint.value.fromArray(garTint()); if (!k || k === 'camF' || k === 'camR') V && V.camber(clamp(+q.camF || 0, ...CAMB), clamp(+q.camR || 0, ...CAMB)); if (!k || k === 'rim') V && V.M.Rim.uniforms.uBase.value.fromArray((RIMS[q.rim] || RIMS[0])[1]);
   if (q !== S && k) return; if (!k || k === 'sty') { garAll(KS); GAR.dirty.add('plate'); } else if (k === 'plate') GAR.dirty.add('plate'); else if (k.startsWith('ph.')) GAR.dirty.add(k.split('.')[1]); }
 
@@ -89,6 +90,7 @@ const css = t => '#' + t.map(v => Math.round(255 * Math.min(1, v <= .0031308 ? v
 const swatch = (k, L, cur) => L.map(([n, t], i) => `<button class="sw" data-k="${k}" data-v="${i}" aria-pressed="${cur === i}" aria-label="${n}" title="${n}"><i style="background:${css(t)}"></i></button>`).join('');
 const TOOL = { fill: 'Заполнить', fit: 'Целиком', mid: 'По центру', flip: 'Отразить', rot: 'На 90°', zero: 'Сбросить' };
 function drawGar() {
+  if (RD.on) { $('rows').innerHTML = '<p>Вы едете в машине друга. Гараж откроется, когда вернётесь в свою.</p>'; return; }
   if (car.moto) { $('rows').innerHTML = `<p>Гараж работает для машин, а вы на мопеде. ${from === 'pause' ? 'Выйдите в меню и смените транспорт.' : ''}</p>${from === 'pause' ? '' : '<button class="big" data-gar="car">Выкатить семёрку</button>'}`; return; }
   const K = garKit(), Q = kitS(K), k = GAR.slot, p = K.pre + k + '.', own = K.img[k], has = garPic(k), touch = matchMedia('(pointer:coarse)').matches;
   $('rows').innerHTML = `<div class="sty" role="group" aria-label="Стиль">${K.sty.map(i => `<button data-k="${garK('sty')}" data-v="${i}" aria-pressed="${Q.sty === i}"><i class="st${i}"></i>${STYLES[i]}</button>`).join('')}</div>`
@@ -158,7 +160,7 @@ function garUp(e) { gPt.delete(e.pointerId); if (gPt.size) return; const D = GAR
 function garWheel(e) { if (!GAR.on) return; const d = clamp((e.deltaMode ? 40 : 1) * (e.deltaY || e.deltaX), -120, 120), h = garAim(e), k = GAR.slot; if (h && h.k === k && h.pic) { const p = kitS(garKit()).ph[k]; if (e.shiftKey) garPut(k, { a: p.a - Math.sign(d) * 5 }); else { const s = p.s * Math.exp(-d * .0012); garPut(k, { s: Math.abs(s - p.s) < 1 ? p.s - Math.sign(d) : s }); } } else GAR.zoom = clamp(GAR.zoom * Math.exp(d * .0011), .55, 1.7); }
 function garLook(v, keep) { v = v || 'f'; if (keep && v === GAR.view) return; GAR.view = v; GAR.yaw = GAR.up = 0; GAR.zoom = 1; }
 function garSee() { // вкладка открыта: камера подходит к машине, панель сбоку
-  const on = tab === 'gar' && $('panel').classList.contains('on') && !car.moto ? 1 : 0; if (on !== GAR.on) { GAR.on = on; GAR.a = null; G.cut = 1; if (on) garLook(); else garEdit(null); if (!on && G.mode === 'pause') cameras(.001); } document.body.classList.toggle('gar', !!on); if (on) { G.seat = 1; $('panel').classList.add('side'); } }
+  const on = tab === 'gar' && $('panel').classList.contains('on') && !car.moto && !RD.on ? 1 : 0; if (on !== GAR.on) { GAR.on = on; GAR.a = null; G.cut = 1; if (on) garLook(); else garEdit(null); if (!on && G.mode === 'pause') cameras(.001); } document.body.classList.toggle('gar', !!on); if (on) { G.seat = 1; $('panel').classList.add('side'); } }
 function garCam(dt) {
   const v = VIEWS[GAR.view] || VIEWS.f, k = GAR.a ? 1 - Math.exp(-dt * 5) : 1, a = GAR.a || (GAR.a = [v[0], v[1], v[2]]), low = innerWidth < 700; const dy = v[0] + GAR.yaw - a[0]; a[0] += Math.atan2(Math.sin(dy), Math.cos(dy)) * k; a[1] += (clamp(v[1] + GAR.up, .35, 4.2) - a[1]) * k; const vis = low ? innerWidth / innerHeight * 1.05 : (innerWidth - G.pw) / innerHeight, wide = .40 * clamp(1.45 / vis, 1, 2.1); a[2] += (v[2] * GAR.zoom * (car.kind ? 1.12 : 1) - a[2]) * k; // узкий экран: шире угол, а не дальше камера, иначе её закрывают столбики и сугробы
   const y = view.car.position.y, h = car.h + a[0], s = Math.sin(h), c = Math.cos(h); cam.fov = Math.atan(wide) * 360 / Math.PI; cam.position.set(car.x + s * a[2], y + a[1], car.z + c * a[2]); const q = world.road.find(cam.position.x, cam.position.z, car.s), g = world.road.pos(q.s, q.u).y + .35; if (cam.position.y < g) cam.position.y = g;

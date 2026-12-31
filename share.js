@@ -20,7 +20,7 @@ async function shEncode(c, k, Z = SHSZ) { // чем сложнее фото, т�
     const J = await shBlob(s, 'image/jpeg', q); if (!J || J.size > SHJPG) continue; if (!hole) return { [k]: await shB64(J) }; const N = await shBlob(shSize(m, W * z / 2, H * z / 2), 'image/jpeg', .7); if (N && N.size <= SHMSK) return { [k + 'j']: await shB64(J), [k + 'm']: await shB64(N) };
   } return null; }
 async function shBake() {
-  const K = garKit(), Q = kitS(K), L = S.phs && S.phq && !car.moto ? Object.keys(K.slot).filter(k => K.img[k]) : [], sig = L.length ? JSON.stringify([K.kind, Q.sty, L.map(k => [k, shImgId(K.img[k]), Q.ph[k]])]) : ''; if (sig === SH.sig || SH.job) return; SH.job = 1; SH.sig = sig; SH.err = 0;
+  const K = garKit(), Q = kitS(K), L = S.phs && S.phq && !(RD.on ? RD.own.moto : car.moto) ? Object.keys(K.slot).filter(k => K.img[k]) : [], sig = L.length ? JSON.stringify([K.kind, Q.sty, L.map(k => [k, shImgId(K.img[k]), Q.ph[k]])]) : ''; if (sig === SH.sig || SH.job) return; SH.job = 1; SH.sig = sig; SH.err = 0;
   try { const o = {}; for (const k of L) { const c = garCv(K.slot[k][2], K.slot[k][3]); garPaint(c, k, Q.sty, K.img[k], Q.ph[k], 0, K); const b = await shEncode(c, k, K.kind ? SHSZB : SHSZ); if (b) Object.assign(o, b); else SH.err = 1; } SH.data = Object.keys(o).length ? JSON.stringify(o) : ''; SH.key = SH.data ? shHash(SH.data) : ''; } catch (e) { console.warn('фото не упаковались', e); SH.key = SH.data = ''; SH.err = 1; } finally { SH.job = 0; }
 }
 const shPack = mus => SH.key ? (mus ? '' : ';') + ';' + SH.key : '', shParse = q => /^[0-9a-z]{9}$/.test(q || '') ? q : '';

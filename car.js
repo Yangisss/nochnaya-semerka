@@ -5,7 +5,7 @@ const UC = { uAmb: { value: new THREE.Vector3() }, uCarC: { value: new THREE.Vec
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // чем одна машина отличается от другой: размеры, окна для света, где стоят руль, зеркала и номера. Бумер описан в bmw.js
 const SEM = { kind: 0, FA, RA, WR, TR, XC: 0, HW: .085, hw: .80, hl: 2.02, lamp: [0, .64, 1.95], tail: [0, .65, -2.3], pipe: [.42, .26, 2.12], ribs: 1, eye: [.36, 1.130, -.30], col: [.36, .700, .165], wp: [.40, -.17], wAxis: [0, .555, .83], wAmp: [1.72, 1.72], sweep: [[-.40, -.026, .10, 1.98], [.17, -.026, .10, 1.98]], swR: .47,
-  plates: [[0, .352, 1.999, .06, 1], [0, .642, -2.074, 0, -1]], nav: [.045, .958, .40], pine: [-.01, 1.232, .322], arm: [.36, .925, -.40], grab: [[.006, .690, .006], [-.045, .548, .012]],
+  plates: [[0, .352, 1.999, .06, 1], [0, .642, -2.074, 0, -1]], nav: [.045, .958, .40], pine: [-.01, 1.232, .322], arm: [.36, .925, -.40], radio: [.0815, .7345, .2580], key: [.445, .612, .205, 1], knob: [.0095, .678, .0095, .0225], gate: .10, stick: [.002, .500, .026], shaft: [[-.022, .042], [.497, .71], [-.022, .05]], lever: { a: [-.045, .521, -.055], b: [-.045, .531, .045], r: .0145, up: .34, pivot: [-.045, .500, -.085], box: [[-.064, -.026], [.496, .560], [-.075, .075]] },
   mirs: [[.228, .052, [-.0045, 1.262, .3170], [.255, 0, -1]], [.186, .098, [.890, .982, .4340], [.12, 0, -1]], [.186, .098, [-.890, .982, .4340], [-.12, 0, -1]]],
   fn: { // свет через окна: наклон боковых стёкол, плоскости лобового и заднего, проёмы
     side: '.9475-.218*p.y', sk: '.218', wn: '.555,.83', wp: '.906,.715', rn: '.70,-.715', rp: '.890,-1.41', roof: '1.375',
@@ -110,7 +110,6 @@ function carMat(name, inside = 0, o = {}, q = SEM.fn, fn = CAR_FN) {
     { uBase: { value: v3(...(c[0] || [1, 1, 1])) }, uEm: { value: v3() }, uRough: { value: c[1] }, uMetal: { value: c[2] }, uMap: { value: null }, ...(art && art < 4 ? { uPh: { value: null } } : {}), ...(kit ? { uPhL: { value: null }, uPhR: { value: null }, uPhH: { value: null }, uPhT: { value: null } } : {}), ...UC }, { side: THREE.DoubleSide, ...o });
 }
 
-let HAND = null; // кисть одна на обе машины
 function carGeo(p, buf, scale, o = 0) { // одна часть модели из упакованных чисел
   const g = new THREE.BufferGeometry(), a = new Int16Array(buf, o + p.p, p.n * 4), f = new Float32Array(p.n * 3), bk = new Float32Array(p.n * 2), b = new Int8Array(buf, o + p.nn, p.n * 4), q = new Float32Array(p.n * 3);
   for (let i = 0; i < p.n; i++) { bk[i * 2] = a[i * 4 + 3] / 32000; bk[i * 2 + 1] = Math.max(.004, b[i * 4 + 3] / 126); for (let k = 0; k < 3; k++) { f[i * 3 + k] = a[i * 4 + k] * scale; q[i * 3 + k] = b[i * 4 + k] / 126; } }
@@ -128,10 +127,7 @@ async function loadCar(progress) {
   await Promise.all(['left', 'right', 'hood', 'roof', 'plate', 'badge'].map(async k => { const t = tex[k] = await tl.loadAsync(`car/t_${k}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }));
   progress(.9);
   for (const p of j.parts) p.geo = carGeo(p, buf, j.scale);
-  const ht = await get('car/hand.js', 'text'), H = JSON.parse(ht.slice(ht.indexOf('{'), ht.lastIndexOf('}') + 1)), dec = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer, hp = new Int16Array(dec(H.p)), hn = new Int8Array(dec(H.nn)), hc = new Uint8Array(dec(H.c)), P = new Float32Array(H.n * 3), Q = new Float32Array(H.n * 3), bk = new Float32Array(H.n * 2);
-  for (let i = 0; i < H.n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = hp[i * 4 + k] * H.scale; Q[i * 3 + k] = hn[i * 4 + k] / 126; } bk[i * 2] = .16; bk[i * 2 + 1] = hn[i * 4 + 3] / 126; }
-  const hand = new THREE.BufferGeometry(); hand.setAttribute('position', new THREE.BufferAttribute(P, 3)); hand.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); hand.setAttribute('bk', new THREE.BufferAttribute(bk, 2)); hand.setAttribute('col', new THREE.BufferAttribute(hc, 4, true)); hand.setIndex(new THREE.BufferAttribute(new Uint16Array(dec(H.ix)), 1));
-  HAND = hand; return { parts: j.parts, tex, hand };
+  await loadHands(); return { parts: j.parts, tex };
 }
 
 function navDraw(g, bg, dir, dist, sp, sharp) { // стрелка поворота и метры до него, 384 на 216
@@ -156,10 +152,10 @@ function buildCar(data, mir, sp = SEM) {
   const stripM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(uCock>.5){ vec3 l=lamps(vP,-V,.9); float k=smoothstep(1.19,1.33,lp.y); gl_FragColor=vec4(l*.07+uAmb*.02,.55*k*k); return; } gl_FragColor=vec4(shade(vec3(.84,.85,.86),.35,0.,n,V,lp,0.),1.); }`, { ...UC }, { transparent: true, side: THREE.DoubleSide });
   const lensM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`uniform float uOn; void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); float rib=${sp.ribs ? '.5+.5*sin(abs(lp.x)*520.)' : '.5'}; n=normalize(n+vec3((rib-.5)*.25,0.,0.)); if(dot(n,V)<0.) n=-n;
       vec3 c=shade(vec3(.02),.05,0.,n,V,lp,0.); gl_FragColor=vec4(c+vec3(1.,.93,.80)*uOn*(.6+.9*rib),.18+.25*rib*min(uOn,1.)${sp.ribs ? '' : '-.09'}); }`, { uOn: { value: 0 }, ...UC }, { transparent: true, depthWrite: false });
-  const lid = new THREE.Group(), stick = new THREE.Group(), hub = []; if (sp.kind) { stick.position.set(...sp.stick); body.add(stick); lid.position.set(...data.h.hinge); body.add(lid); } // крышка багажника на петлях
+  const lid = new THREE.Group(), stick = new THREE.Group(), hub = [], lever = sp.lever ? new THREE.Group() : null; stick.position.set(...sp.stick); body.add(stick); if (lever) { lever.position.set(...sp.lever.pivot); body.add(lever); } if (sp.kind) { lid.position.set(...data.h.hinge); body.add(lid); } // крышка багажника на петлях
   for (const p of data.parts) {
     if (p.g === 'body') { const o = add(p.geo, p.m === 'Lens' ? lensM : m(p.m, 0)); if (p.m === 'Lens') o.renderOrder = 3; }
-    else if (p.g === 'cabin') add(p.geo, m(p.m, 1));
+    else if (p.g === 'cabin') { if (sp.shaft) for (const [b, G] of [[sp.shaft, stick], [sp.lever.box, lever]]) { const q = !/^(Carpet|Vinyl|Dash|Cloth|Rubber)$/.test(p.m) && partCut(p.geo, b); if (q) add(q.translate(...G.position.toArray().map(v => -v)), m(p.m, 1), 0, 0, 0, G); } add(p.geo, m(p.m, 1)); }
     else if (p.g === 'steer') add(p.geo.applyMatrix4(colInv).rotateZ(sp.spin0 || 0), m(p.m, 1), 0, 0, 0, spin); else if (p.g === 'stick') add(p.geo.translate(...sp.stick.map(v => -v)), m(p.m, 1), 0, 0, 0, stick);
     else if (p.g === 'glass') add(p.geo, glassM).renderOrder = 4;
     else if (p.g === 'lid') add(p.geo.translate(...data.h.hinge.map(v => -v)), m(p.m, 0), 0, 0, 0, lid); else if (p.g === 'hub') hub.push(p);
@@ -224,20 +220,7 @@ function buildCar(data, mir, sp = SEM) {
   { const s = new THREE.Shape(); s.moveTo(0, 0); for (const [x, y] of [[.013, -.022], [.007, -.021], [.021, -.044], [.011, -.043], [.029, -.070], [.006, -.069], [.006, -.082], [-.006, -.082], [-.006, -.069], [-.029, -.070], [-.011, -.043], [-.021, -.044], [-.007, -.021], [-.013, -.022]]) s.lineTo(x, y);
     const p = add(new THREE.ExtrudeGeometry(s, { depth: .0025, bevelEnabled: false }), carMat('Sleeve', 1, {}, sp.fn, fn), 0, -.045, 0, pine); p.material.uniforms.uBase.value.set(.02, .07, .035); }
 
-  // ---- Руки: кисть вылеплена в Blender (blender/hand.py), рукав собирается здесь ----
-  const RIM = .190, skinM = mat(CAR_VS.replace('attribute vec2 bk;', 'attribute vec2 bk; attribute vec4 col; varying vec4 vC;').replace('vO=position;', 'vO=position; vC=col;'), 'varying vec3 vP,vN; varying vec2 vT; varying vec4 vC;' + fn + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); vec3 base=vC.rgb*vC.rgb; float nail=vC.a;
-      float k=fade(.0011)*(1.-nail); if(k>0.){ vec2 p=flatuv()*1500.,e=vec2(.35,0.); float a=leather(p); vec3 t=normalize(cross(n,vec3(.31,.8,.52))),b=cross(n,t); n=normalize(n-(t*(leather(p+e)-a)+b*(leather(p+e.yx)-a))*k*.55); base*=mix(1.,.86+.24*a,k); }
-      base*=.93+.14*vn(flatuv()*140.); vec3 c=shade(base,mix(.52,.22,nail),0.,n,V,lp,1.); // кожа чуть просвечивает: мягкий тёплый край
-      float rim=pow(1.-max(dot(n,V),0.),3.); c+=base*vec3(1.,.42,.28)*(uAmb*.10+AMI*.8+.004)*(.35+rim)*vB.y; gl_FragColor=vec4(c,1.); }`, { ...UC }), slv = m('Sleeve', 1);
-  const tubeG = (r0, r1, fold, cuff, seed) => { // рукав: складки гуще у запястья и локтя, на краю вязаная манжета; ось y от 0 до 1
-    const nu = 56, nv = 72, P = [], Q = [], I = [], hsh = rng(seed), W = Array.from({ length: 11 }, () => [hsh(), hsh() * 6.28, .035 + hsh() * .05, .35 + hsh() * .65, hsh() * 6.28]);
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const t = j / nv, a = i / nu * 6.2832, wrist = cuff ? smooth(.45, .86, t) : smooth(.5, 1, t), el = smooth(.4, 0, t); let f = 0; for (const [y, ph, w, am, tw] of W) { const c = y + .055 * Math.sin(a + ph) + .02 * Math.sin(2 * a + tw), d = (t - c) / w; f += am * Math.exp(-d * d * 4) * (.45 + .55 * Math.cos(a - ph)); }
-      let R = lerp(r0, r1, t ** .9), ao = 1; const am = fold * (.35 + .65 * Math.max(wrist, el)); R += (f - .5) * am; ao = clamp(.55 + f * .6, .4, 1); if (cuff && t > .885) { const q = (t - .885) / .115; R = lerp(r1 * .97, r1 * .90, q) + .0011 * Math.cos(a * 28) + (q < .08 ? .003 : 0) - (q > .93 ? .004 : 0); ao = .62 + .38 * (.5 + .5 * Math.cos(a * 28)); }
-      P.push(Math.cos(a) * R, t, Math.sin(a) * R); Q.push(.16, ao); if (i < nu && j < nv) { const p = j * (nu + 1) + i, q = p + nu + 1; I.push(p, q, p + 1, p + 1, q, q + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('bk', new THREE.Float32BufferAttribute(Q, 2)); g.setIndex(I); const LN = .29, p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * LN); g.computeVertexNormals(); return g; };
-  const foreG = tubeG(.056, .0430, .0085, 1, 11), upG = tubeG(.070, .057, .011, 0, 23), WR0 = v3(.0470, -.021, -.100);
-  const arms = [1, -1].map(sx => { const h = new THREE.Group(), q = new THREE.Mesh(data.hand, skinM); q.scale.x = sx; h.add(q); body.add(h); return { sx, h, a: add(foreG, slv), u: add(upG, slv), off: 0, tgt: 0, grip: 0, lift: 0, el: v3(), sh: v3(sp.arm[0] + sx * .195, sp.arm[1], sp.arm[2]), wl: v3(WR0.x * sx, WR0.y, WR0.z) }; });
-  const a1 = v3(), a2 = v3(), a3 = v3(), a4 = v3(), a5 = v3(), UP = v3(0, 1, 0), qH = new THREE.Quaternion(), qI = new THREE.Quaternion(), YA = v3(0, 1, 0), limb = (o, a, b) => { o.position.copy(a); o.scale.y = a.distanceTo(b) / .29; o.quaternion.setFromUnitVectors(UP, a3.copy(b).sub(a).normalize()); };
+  const arms = buildArms({ body, col, sp, fn, stick, lever }), near = new Set([...arms.skins, ...arms.sleeves]); // руки: hands.js
 
   // ---- Снег на лобовом ----
   const wsM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uW: { value: 0 }, uL: { value: v3() }, uS: { value: new THREE.Vector3() } },
@@ -260,7 +243,7 @@ function buildCar(data, mir, sp = SEM) {
     fix() { for (const a of UC.uDn.value) a.w = 0; UC.uDk.value = 0; UC.uSnB.value.set(0, 0, 0, .2); wsM.uniforms.uS.value.set(0, 0, 0); this.plates(); },
     plates() { for (const [o, [x, y, z]] of [[pf, sp.plates[0]], [pr, sp.plates[1]]]) { o.position.set(x, y, z); if (o.parent === lid) o.position.sub(lid.position); UC.uDn.value.forEach((a, i) => { if (a.w > 0) { const k = 1 - smooth(0, .8, Math.hypot(x - a.x, (y - a.y) * .8, z - a.z)); o.position.addScaledVector(UC.uDd.value[i], a.w * k); } }); } },
     view(cock) { if (this.ck !== cock) { this.ck = cock; const inn = new Set(Object.values(MI)), out = new Set(Object.values(M)); for (const q of wheels) q.w.visible = !cock; // сначала рисуем то, что ближе к глазу: из салона обивку, снаружи кузов; закрытое ими видеокарта пропустит
-        car.traverse(o => { if (!o.isMesh || o.material.transparent) return; const near = o.material === skinM || o.material === slv; if (inn.has(o.material) || near) o.renderOrder = cock ? (near ? -2 : -1) : 2; else if (out.has(o.material)) o.renderOrder = cock ? 2 : 0; }); }
+        car.traverse(o => { if (!o.isMesh || o.material.transparent) return; const nr = near.has(o.material); if (inn.has(o.material) || nr) o.renderOrder = cock ? (nr ? -2 : -1) : 2; else if (out.has(o.material)) o.renderOrder = cock ? 2 : 0; }); }
       UC.uCock.value = cock ? 1 : 0; UC.uDash.value = cock ? 1 : .5; for (const [q, k, c] of glow) q.color.copy(c).multiplyScalar(k * .55); },
     lights(on, brake, rev) { sp.lamps(M, lensM, on ? 1 : 0, brake, rev); },
     gauges,
@@ -270,18 +253,6 @@ function buildCar(data, mir, sp = SEM) {
     trunkTick(dt) { if (sp.kind) lid.rotation.x += (this.trunk * 1.35 - lid.rotation.x) * (1 - Math.exp(-dt * 4)); },
     drawNav: D_.drawNav || ((...a) => { navDraw(gN, '#0a1016', ...a); tN.needsUpdate = true; }),
     drawRadio,
-    hands(ang, hb, shift, dt) { spin.rotation.z = -ang;
-      for (const a of arms) { // руки перехватывают обод, правая ходит к рычагу и ручнику
-        const home = a.sx > 0 ? .22 : Math.PI - .22, rel = -ang + a.off; if (Math.abs(rel) > 1.05) a.tgt = ang + Math.sign(rel) * -.55; const gap = a.tgt - a.off; a.off += clamp(gap * Math.min(1, dt * 12), -dt * 9, dt * 9);
-        const th = home - ang + a.off; a.lift += (Math.min(1, Math.abs(gap) * 1.4) - a.lift) * Math.min(1, dt * 18); a1.set(Math.cos(th) * RIM, Math.sin(th) * RIM, 0); a1.addScaledVector(a2.set(Math.cos(th), Math.sin(th), 0), a.lift * .030); a1.z -= a.lift * .028; a1.applyMatrix4(col.matrix);
-        a.h.quaternion.copy(col.quaternion).multiply(qH.setFromAxisAngle(a3.set(0, 0, 1), th - (a.sx > 0 ? 0 : Math.PI)));
-        const want = a.sx < 0 ? Math.max(hb, shift > 0 ? 1 : 0) : 0; a.grip += (want - a.grip) * Math.min(1, dt * 12);
-        if (a.grip > .002) { if (hb > 0) a.last = 1; else if (shift > 0) a.last = 0; const g = smooth(0, 1, a.grip); a2.set(...sp.grab[a.last ? 1 : 0]); a1.lerp(a2, g); a1.y += Math.sin(g * Math.PI) * .02; a.h.quaternion.slerp(a.last ? qH.setFromEuler(a.e1 || (a.e1 = new THREE.Euler(1.45, 0, 0))) : qH.setFromEuler(a.e2 || (a.e2 = new THREE.Euler(.55, .35, -.35))), g); }
-        // кисть поворачивается вокруг обода так, чтобы запястье смотрело на локоть
-        qI.copy(a.h.quaternion).invert(); a4.copy(a.el.lengthSq() ? a.el : a.sh).sub(a1).applyQuaternion(qI); let ph = Math.atan2(a4.x, a4.z) - Math.atan2(a.wl.x, a.wl.z); ph = clamp(Math.atan2(Math.sin(ph), Math.cos(ph)), -.75, .75); a.ph = (a.ph || 0) + (ph - (a.ph || 0)) * Math.min(1, dt * 14); a.h.quaternion.multiply(qH.setFromAxisAngle(YA, a.ph)); a.h.position.copy(a1);
-        // локоть: плечо и предплечье постоянной длины
-        const wr = a4.copy(a.wl).applyQuaternion(a.h.quaternion).add(a1), L1 = .30, L2 = .275, d = a5.copy(wr).sub(a.sh), D = clamp(d.length(), .08, L1 + L2 - .002); d.normalize(); const c = (L1 * L1 + D * D - L2 * L2) / (2 * D), hh = Math.sqrt(Math.max(0, L1 * L1 - c * c)); a3.set(a.sx * .55, -1, -.15); a3.addScaledVector(d, -a3.dot(d)).normalize(); a.el.copy(a.sh).addScaledVector(d, c).addScaledVector(a3, hh);
-        a2.copy(wr).sub(a.el).setLength(.010).add(wr); limb(a.a, a.el, a2); limb(a.u, a.sh, a.el);
-      } },
+    arms, hands(ang, hb, shift, dt, gear) { spin.rotation.z = -ang; arms.update(ang, hb, shift, dt, gear); },
   };
 }

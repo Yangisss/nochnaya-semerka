@@ -2,7 +2,7 @@
 'use strict';
 const BMW = { kind: 2, FA: 1.465, RA: -1.465, WR: .335, TR: .897, XC: -.119, HW: .110, hw: .90, hl: 2.45, lamp: [0, .62, 2.12], tail: [0, .79, -2.62], pipe: [.58, .27, 2.62], ribs: 0, eye: [.406, 1.150, -.235], col: [.406, .885, .349], tilt: .576, spin0: -.0698,
   wp: [[.669, .958, .802], [.051, .964, .903]], tip: [[-.649, .020, .052], [-.655, .029, -.133]], lo: [0, .925, .918], wAxis: [0, .8398, .5429], wAmp: [1.35, 1.20], sweep: [[-.669, .115, -.05, 1.30], [-.051, .034, .20, 1.40]], swR: .65,
-  plates: [[0, .413, 2.337, 0, 1], [0, .754, -2.603, 0, -1]], pine: [-.01, 1.245, .180], arm: [.406, .930, -.36], grab: [[.028, .700, .236], [.028, .700, .236]], stick: [.031, .540, .175],
+  plates: [[0, .413, 2.337, 0, 1], [0, .754, -2.603, 0, -1]], pine: [-.01, 1.245, .180], arm: [.406, .915, -.255], radio: [.060, .792, .296], vol: [.116, .784, .300], key: [.196, .800, .330, -1], knob: [.0245, .694, .240, .022], rim: .0168, stick: [.031, .540, .175],
   mirs: [[.212, .044, [0, 1.280, .1655], [0, 0, -1]], [.142, .111, [.9205, .966, .5685], [0, 0, -1]], [.142, .111, [-.9205, .966, .5685], [0, 0, -1]]],
   fn: { side: '1.146-.39*p.y', sk: '.39', wn: '.8398,.5429', wp: '.925,.878', rn: '.895,-.446', rp: '1.,-1.8', roof: '1.372',
     win: 'bar(.94,1.305,q.y,.012)*smoothstep(.71,.68,abs(q.x)+(q.y-.925)*.30)', rear: '.35*bar(1.,1.295,q.y,.02)*smoothstep(.62,.57,abs(q.x))',
@@ -45,7 +45,7 @@ async function loadBmw(progress = () => { }) {
   const r = await fetch('car/bmw.bin?v=1'); if (!r.ok) throw Error('bmw.bin ' + r.status); const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; progress(.7);
   const tl = new THREE.TextureLoader(), [tail, wood] = await Promise.all(['tail', 'wood'].map(k => tl.loadAsync(`car/bmw_${k}.webp`))); for (const t of [tail, wood]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   for (const k in h.mats) CMAT[k] = h.mats[k][0]; for (const p of h.parts) p.geo = carGeo(p, buf, h.scale, o); const c = garCv(1000, 215); garPlateUa(c, 'FLY 464'); progress(1);
-  return { h, parts: h.parts, hand: HAND, tex: { tail, wood, plate: garTex(c) } };
+  return { h, parts: h.parts, tex: { tail, wood, plate: garTex(c) } };
 }
 function needBmw(progress) { // собирается один раз: своя машина и образец для чужих
   return bmwJob || (bmwJob = loadBmw(progress).then(d => { const v = VEH[2] = buildCar(d, bmwMir, BMW); v.plate0 = d.tex.plate; v.car.visible = false; main.add(v.car); return v; }).catch(e => { bmwJob = null; throw e; })); }
