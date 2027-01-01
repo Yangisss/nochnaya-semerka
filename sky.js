@@ -21,7 +21,8 @@ Object.assign(U, { uZen: { value: new THREE.Vector3() }, uHor: { value: new THRE
 
 function skyMat() {
   return mat('varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=(projectionMatrix*viewMatrix*w).xyww; }', /* glsl */`
-    varying vec3 vP; uniform sampler2D uNoise; uniform vec3 uZen,uHor,uGlo,uCl,uCd,uSunP,uAu1,uAu2; uniform vec4 uMoon,uSk;
+    varying vec3 vP; uniform sampler2D uNoise; uniform vec3 uZen,uHor,uGlo,uCl,uCd,uSunP,uAu1,uAu2; uniform vec4 uMoon,uSk; uniform float uCity;
+    float h1(float x){ return fract(sin(x*91.345)*47453.53); }
     float h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
     float cld(vec2 q){ return textureLod(uNoise,q*.105+vec2(uSk.w,uSk.w*.4),0.).r*.62+textureLod(uNoise,q*.33-vec2(uSk.w*.7,-uSk.w),0.).r*.27+textureLod(uNoise,q*.97+uSk.w,0.).r*.11; }
     void main(){ vec3 d=normalize(vP-cameraPosition); float a=atan(d.x,d.z)/6.2832,y=max(d.y,0.),j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
@@ -42,7 +43,8 @@ function skyMat() {
       sky=mix(hz,sky,smoothstep(.0,.13,d.y));
       // дальний лес двумя грядами, тонет в дымке
       float r1=.045+.035*texture2D(uNoise,vec2(a*3.,.3)).r+.012*texture2D(uNoise,vec2(a*31.,.6)).r,r2=.075+.055*texture2D(uNoise,vec2(a*2.+.4,.8)).r+.010*texture2D(uNoise,vec2(a*19.,.1)).r,e=.0035;
-      vec3 wd=uAmbC*vec3(.10,.13,.13); sky=mix(sky,mix(wd,hz,clamp(.80+.08*uFogK,0.,.97)),smoothstep(r2+e,r2-e,d.y)); sky=mix(sky,mix(wd,hz,clamp(.60+.14*uFogK,0.,.95)),smoothstep(r1+e,r1-e,d.y));
+      vec3 wd=uAmbC*vec3(.10,.13,.13); sky=mix(sky,mix(wd,hz,clamp(.80+.08*uFogK,0.,.97)),smoothstep(r2+e,r2-e,d.y)); if(uCity>.5){ for(int k=0;k<2;k++){ float N=k==0?150.:96.,x=(a+.5)*N+float(k)*.37,c=floor(x),f=fract(x),hh=(k==0?.050:.030)+.075*h1(c+float(k)*40.)*h1(c*1.7+3.)+(h1(c*3.1)>.93?.05:0.),in_=step(f,.90)*smoothstep(hh+.0015,hh-.0015,d.y); vec3 b=mix(wd*.6,hz,clamp((k==0?.72:.50)+.10*uFogK,0.,.95)); vec2 g=vec2(f*7.,d.y*210.),gi=floor(g),gf=fract(g); float r=h1(gi.x+gi.y*13.+c*7.); b+=(r>.9?vec3(.75,.85,1.):vec3(1.,.62,.28))*step(.62,r)*smoothstep(.5,.30,abs(gf.x-.5))*smoothstep(.5,.30,abs(gf.y-.5))*(k==0?.08:.13)*uNt*step(f,.86); sky=mix(sky,b,in_); } } // высотки на горизонте
+      else sky=mix(sky,mix(wd,hz,clamp(.60+.14*uFogK,0.,.95)),smoothstep(r1+e,r1-e,d.y));
       gl_FragColor=vec4(uInline>.5?sky+halo(cameraPosition,d,400.):sky,1.); }`, {}, { side: THREE.BackSide, depthWrite: false });
 }
 

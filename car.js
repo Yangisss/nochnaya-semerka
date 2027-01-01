@@ -15,8 +15,8 @@ const SEM = { kind: 0, FA, RA, WR, TR, XC: 0, HW: .085, hw: .80, hl: 2.02, lamp:
     arch: ['.72', '1.72'], back: '-1.95,-2.08', snow: ['1.2,2.05', '.62,.80'] },
   lamps(M, lens, h, brake, rev) { M.LampReflector.uniforms.uEm.value.set(1.5 * h, 1.35 * h, 1.1 * h); M.Bulb.uniforms.uEm.value.set(26 * h, 23 * h, 18 * h); lens.uniforms.uOn.value = .55 * h; const r = .15 * h + 2.4 * brake; M.LensRed.uniforms.uEm.value.set(r, r * .02, r * .012); M.LensClear.uniforms.uEm.value.setScalar(1.4 * rev); } };
 const CAMB = [-15, 5]; // пределы развала в градусах: минус — колёса домиком, верх внутрь
-function camberSet(wheels, f, r, q = SEM) { // развал: колесо наклоняется вокруг точки у дороги и встаёт на край шины, а не тонет в снегу. Порядок колёс как в buildCar
-  wheels.forEach(({ st }, i) => { const sx = i % 2 ? -1 : 1, a = -(i < 2 ? f : r) * Math.PI / 180; st.rotation.z = sx * a; st.position.x = sx * (q.TR - .6 * q.WR * Math.sin(a)); st.position.y = q.WR + q.HW * Math.abs(Math.sin(a)) - q.XC * Math.sin(a) - q.WR * (1 - Math.cos(a)); }); }
+function camberSet(wheels, f, r, q = SEM, wd = 0) { // развал: колесо наклоняется вокруг точки у дороги и встаёт на край шины, а не тонет в снегу. Порядок колёс как в buildCar
+  wheels.forEach(({ st }, i) => { const sx = i % 2 ? -1 : 1, a = -(i < 2 ? f : r) * Math.PI / 180; st.rotation.z = sx * a; st.position.x = sx * (q.TR + wd - .6 * q.WR * Math.sin(a)); st.position.y = q.WR + q.HW * Math.abs(Math.sin(a)) - q.XC * Math.sin(a) - q.WR * (1 - Math.cos(a)); }); }
 // лобовое стекло: x поперёк, t снизу вверх, o наружу (как в blender/car.py)
 const WS = (x, t, o = 0) => [x, lerp(.906, 1.342, t) + .016 * (1 - (x / .652) ** 2) * t + o * .555, lerp(.674, .385, t) + .080 * (1 - Math.min(1, Math.abs(x) / .752) ** 2.2) * (1 - .25 * t) + o * .83];
 
@@ -83,10 +83,11 @@ const CMAT = { // базовые цвета и свойства — те же, �
   Hide: [[.020, .019, .019], .46, 0], Wood: [0, .20, 0, 6], Halo: [[.5, .5, .5], .3, 0], Bowl: [[.03, .03, .032], .25, .6], Fog: [[.55, .55, .57], .10, .4], Tail: [0, .12, 0, 5], Ceil: [[.12, .12, .125], .9, 0], Blue: [[.012, .07, .30], .25, 0], // бумер
 };
 function carMat(name, inside = 0, o = {}, q = SEM.fn, fn = CAR_FN) {
-  const c = CMAT[name], art = c[3] || 0, kit = name === 'Paint' && !inside && q.kit; // kit: краска одним куском, фото раскладывает шейдер (бумер)
+  const c = CMAT[name], art = c[3] || 0, fin = !inside && (name === 'Paint' || art && art < 4), // fin: вид краски из тюнинга
+     kit = name === 'Paint' && !inside && q.kit; // kit: краска одним куском, фото раскладывает шейдер (бумер)
   return mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`
-    uniform vec3 uBase,uEm; uniform float uRough,uMetal; ${art ? 'uniform sampler2D uMap;' : ''} ${art && art < 4 ? 'uniform sampler2D uPh;' : ''} ${kit ? 'uniform sampler2D uPhL,uPhR,uPhH,uPhT;' : ''}
-    void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz, V=normalize(cameraPosition-vP), n=normalize(vN)*(gl_FrontFacing?1.:-1.); vec3 base=uBase; float ins=${inside.toFixed(1)}, rough=uRough;
+    uniform vec3 uBase,uEm; uniform float uRough,uMetal; ${fin ? 'uniform float uFin;' : ''} ${art ? 'uniform sampler2D uMap;' : ''} ${art && art < 4 ? 'uniform sampler2D uPh;' : ''} ${kit ? 'uniform sampler2D uPhL,uPhR,uPhH,uPhT;' : ''}
+    void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz, V=normalize(cameraPosition-vP), n=normalize(vN)*(gl_FrontFacing?1.:-1.); vec3 base=uBase; float ins=${inside.toFixed(1)}, rough=uRough, metal=uMetal;
       ${art === 1 ? 'vec2 au=vec2((lp.z+2.2)/4.1,(lp.y-.15)/.8); base=texture2D(uMap,au).rgb;' : art === 2 ? 'vec2 au=vec2((lp.x+.72)/1.44,1.-(lp.z-.75)/1.15); base=texture2D(uMap,au).rgb;' : art === 3 ? 'vec2 au=vec2((lp.x+.6)/1.2,(lp.z+.75)/1.25); base=texture2D(uMap,au).rgb;' : art === 4 ? 'base=texture2D(uMap,vT).rgb;' : art === 5 ? 'vec3 tl=texture2D(uMap,vT).rgb; base=tl*.55;' : art === 6 ? 'base=texture2D(uMap,flatuv()*2.2).rgb;' : ''}
       ${art && art < 4 ? 'base*=.84;' : ''} ${art && art < 4 || name === 'Paint' ? 'base*=uTint;' : ''} ${art && art < 4 ? 'vec4 ph=texture2D(uPh,au); base=base*(1.-ph.a)+ph.rgb*.84;' : ''} ${kit ? q.kit + 'base=base*(1.-ph.a)+ph.rgb*.84;' : ''} ${inside && name === 'Strip' ? 'base*=.26;' : ''}
       ${inside ? '' : /* glsl */`
@@ -95,6 +96,7 @@ function carMat(name, inside = 0, o = {}, q = SEM.fn, fn = CAR_FN) {
       ${inside && /^(Dash|Vinyl|Plastic|Rubber|Hide|HideGrey|HideWheel|DashAnth|DashHub)$/.test(name) ? `{ float k=fade(.0032); if(k>0.){ vec2 p=flatuv()*${name === 'Plastic' ? '900.' : '520.'},e=vec2(.35,0.); float a=leather(p); vec2 g=vec2(leather(p+e)-a,leather(p+e.yx)-a)*k*${name === 'Plastic' ? '.25' : '.38'}; vec3 t=normalize(cross(n,vec3(.31,.8,.52))),b=cross(n,t); n=normalize(n-t*g.x-b*g.y); base*=mix(1.,.72+.5*a,k); } }` : ''}
       ${inside && name === 'Sleeve' ? '{ float k=fade(.0016); vec2 p=vec2(atan(vO.z,vO.x)*.048,vO.y)*1300.; float w=.5+.5*sin(p.x+p.y)*sin(p.x-p.y); base*=mix(1.,.55+.9*w,k)*(.85+.3*vn(flatuv()*90.)); }' : ''}
       ${inside && name === 'Cloth' ? `{ vec2 p=flatuv(); float k=fade(.0055),k2=fade(.0022),mid=abs(vO.z+.55)<.5?smoothstep(.140,.134,abs(abs(vO.x)-.36)):smoothstep(.60,.59,abs(vO.x)); float rib=.5+.5*sin(p.x*1142.),w=vn(p*vec2(620.,900.)); base*=mix(1.,mix(1.,.62+.76*rib,k),mid)*mix(1.,.75+.5*w,k2)*mix(.80,1.18,mid); base+=vec3(.05,.03,.026)*mid*k*step(.72,h2(floor(p*vec2(181.8,90.))))*step(.4,rib); }` : ''}
+      ${name === 'Carbon' ? '{ vec2 p=flatuv()*190.,i=floor(p),f=fract(p)-.5; float k=fade(.0026),w=step(1.5,mod(i.x+i.y,4.)),h=w>.5?f.x:f.y; base*=mix(1.,.55+1.5*w,k); n=normalize(n+vec3(w>.5?h:0.,0.,w>.5?0.:h)*.22*k); } // карбон: саржевое плетение под лаком' : ''}
       ${inside && name === 'Carpet' ? '{ float k=fade(.003); base*=mix(1.,.45+1.1*vn(flatuv()*700.),k); }' : ''}
       ${inside && name === 'Head' ? '{ float k=fade(.006); vec2 q=fract(flatuv()*165.)-.5; base*=mix(1.,.74+.3*smoothstep(.12,.2,length(q)),k); }' : ''}
       ${/^Lens/.test(name) ? 'float rb=.5+.5*sin(lp.y*330.); vec3 em=uEm*(.35+.9*rb*rb)*(.55+.45*sin(lp.x*46.+1.2));' : art === 5 ? 'float wh=smoothstep(.35,.7,tl.g/max(tl.r,.01)); vec3 em=mix(vec3(1.,.035,.02)*tl.r*uEm.x,vec3(tl.g)*uEm.y,wh);' : 'vec3 em=uEm;'} ${art && art < 4 || kit ? 'em+=ph.rgb*.10*(1.-ins);' : ''}
@@ -106,8 +108,12 @@ function carMat(name, inside = 0, o = {}, q = SEM.fn, fn = CAR_FN) {
       ${name === 'Tire' ? '' : `if(ins<.5&&dot(uSnB,uSnB)>.0004){ vec2 q=abs(vM.y)>.6?lp.xz:abs(vM.x)>.6?lp.zy:lp.xy+5.; vec4 t1=texture2D(uSnow,q*.55),t2=texture2D(uSnow,mat2(.8,.6,-.6,.8)*q*2.1); float m=t1.r*.65+t2.r*.35;
         float am=max(max(uSnB.x*smoothstep(${q.snow[0]},lp.z)*smoothstep(1.05,.45,lp.y),uSnB.y*smoothstep(${q.snow[1]},lp.x)*smoothstep(1.0,.35,lp.y)),max(uSnB.z*smoothstep(${q.snow[1]},-lp.x)*smoothstep(1.0,.35,lp.y),uSnB.w*smoothstep(.72,.93,ln.y)*smoothstep(.45,.75,lp.y)));
         float k=smoothstep(1.-am,1.-am+.16,m*.62+.19); if(k>0.){ base=mix(base,vec3(.80,.85,.93)*(.62+.5*t2.r),k); rough=mix(rough,.95,k); n=normalize(n+mat3(inverse(uCarInv))*vec3(t2.g-.5,0.,t2.b-.5)*k*.8); } }`}`}
-      gl_FragColor=vec4(shade(base,rough,uMetal,n,V,lp,ins)+em,1.); }`,
-    { uBase: { value: v3(...(c[0] || [1, 1, 1])) }, uEm: { value: v3() }, uRough: { value: c[1] }, uMetal: { value: c[2] }, uMap: { value: null }, ...(art && art < 4 ? { uPh: { value: null } } : {}), ...(kit ? { uPhL: { value: null }, uPhR: { value: null }, uPhH: { value: null }, uPhT: { value: null } } : {}), ...UC }, { side: THREE.DoubleSide, ...o });
+      ${fin ? `if(ins<.5&&uFin>.5){ float nv=max(dot(n,V),0.); if(uFin<1.5) rough=max(rough,.58); // матовая
+        else if(uFin<2.5){ vec2 q=flatuv()*1400.; float k=fade(.0016),f=h2(floor(q)); n=normalize(n+(vec3(f,h2(floor(q)+7.),h2(floor(q)+19.))-.5)*.34*k); metal=.72; rough=max(rough,.26); base*=.62+.95*pow(nv,1.6)+f*.35*k; } // металлик: блёстки в лаке
+        else if(uFin<3.5){ float a=pow(1.-nv,1.3); vec3 pc=.5+.5*cos(6.283*(vec3(0.,.33,.67)+a*.85+.12*lp.z)); base=mix(base*1.05,(.25+base)*pc*1.25,.20+.72*a); metal=.45; rough=max(rough,.20); } // перламутр: цвет уходит по краям
+        else { base=mix(vec3(.86,.87,.89),base*1.3+.12,.32); metal=1.; rough=rough>.3?rough:.045; } }` : ''}
+      gl_FragColor=vec4(shade(base,rough,metal,n,V,lp,ins)+em,1.); }`,
+    { uBase: { value: v3(...(c[0] || [1, 1, 1])) }, uEm: { value: v3() }, uRough: { value: c[1] }, uMetal: { value: c[2] }, ...(fin ? { uFin: { value: 0 } } : {}), uMap: { value: null }, ...(art && art < 4 ? { uPh: { value: null } } : {}), ...(kit ? { uPhL: { value: null }, uPhR: { value: null }, uPhH: { value: null }, uPhT: { value: null } } : {}), ...UC }, { side: THREE.DoubleSide, ...o });
 }
 
 function carGeo(p, buf, scale, o = 0) { // одна часть модели из упакованных чисел
@@ -147,8 +153,8 @@ function buildCar(data, mir, sp = SEM) {
   // руль: своя ось и наклон
   const col = new THREE.Group(); col.position.set(...sp.col); col.rotation.x = sp.tilt || .42; body.add(col); col.updateMatrix(); const colInv = col.matrix.clone().invert(); const spin = new THREE.Group(); col.add(spin);
   const wp = sp.wp.map(x => { const g = new THREE.Group(); g.position.set(...(sp.kind ? x : WS(x, -.05, .02))); body.add(g); return g; }), wheelG = [];
-  const glassM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(dot(n,V)<0.) n=-n; float F=.04+.96*pow(1.-dot(n,V),5.);
-      vec3 c=shade(vec3(0.),.04,0.,n,V,lp,0.); if(uCock>.5){ gl_FragColor=vec4(uAmb*.012*F+AMI*.02,.05+.10*F); return; } gl_FragColor=vec4(c+vec3(.0015,.002,.0025),.72+.28*F); }`, { ...UC }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const glassM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`uniform float uTn; void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(dot(n,V)<0.) n=-n; float F=.04+.96*pow(1.-dot(n,V),5.),tn=uTn*(1.-step(.45,abs(vM.z))*step(.0,lp.z)); // лобовое не тонируем
+      vec3 c=shade(vec3(0.),.04,0.,n,V,lp,0.); if(uCock>.5){ gl_FragColor=vec4(uAmb*.012*F+AMI*.02,min(.92,.05+.10*F+tn*.62)); return; } gl_FragColor=vec4(c+vec3(.0015,.002,.0025),mix(.72,.995,tn)+.28*F*(1.-tn)); }`, { uTn: { value: 0 }, ...UC }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const stripM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); if(uCock>.5){ vec3 l=lamps(vP,-V,.9); float k=smoothstep(1.19,1.33,lp.y); gl_FragColor=vec4(l*.07+uAmb*.02,.55*k*k); return; } gl_FragColor=vec4(shade(vec3(.84,.85,.86),.35,0.,n,V,lp,0.),1.); }`, { ...UC }, { transparent: true, side: THREE.DoubleSide });
   const lensM = mat(CAR_VS, 'varying vec3 vP,vN; varying vec2 vT;' + fn + /* glsl */`uniform float uOn; void main(){ vec3 lp=(uCarInv*vec4(vP,1.)).xyz,V=normalize(cameraPosition-vP),n=normalize(vN); float rib=${sp.ribs ? '.5+.5*sin(abs(lp.x)*520.)' : '.5'}; n=normalize(n+vec3((rib-.5)*.25,0.,0.)); if(dot(n,V)<0.) n=-n;
       vec3 c=shade(vec3(.02),.05,0.,n,V,lp,0.); gl_FragColor=vec4(c+vec3(1.,.93,.80)*uOn*(.6+.9*rib),.18+.25*rib*min(uOn,1.)${sp.ribs ? '' : '-.09'}); }`, { uOn: { value: 0 }, ...UC }, { transparent: true, depthWrite: false });
@@ -248,7 +254,7 @@ function buildCar(data, mir, sp = SEM) {
     lights(on, brake, rev) { sp.lamps(M, lensM, on ? 1 : 0, brake, rev); },
     gauges,
     wipe(ph) { const k = Math.sin(ph * Math.PI) ** 2; wp.forEach((g, i) => { g.quaternion.setFromAxisAngle(wAxis, -sp.wAmp[i] * k); if (sp.lay) sp.lay(g, i, k, data.h.ws); }); },
-    camber(f, r) { camberSet(wheels, f, r, sp); },
+    camber(f, r) { camberSet(wheels, f, r, sp, this.wide || 0); },
     wheels(steer, f, r) { wheels.forEach((w, i) => { if (i < 2) w.st.rotation.y = steer; w.w.rotation.x = (i < 2 ? f : r) * WR / sp.WR; }); },
     trunkTick(dt) { if (sp.kind) lid.rotation.x += (this.trunk * 1.35 - lid.rotation.x) * (1 - Math.exp(-dt * 4)); },
     drawNav: D_.drawNav || ((...a) => { navDraw(gN, '#0a1016', ...a); tN.needsUpdate = true; }),
