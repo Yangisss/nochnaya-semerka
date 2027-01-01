@@ -284,7 +284,7 @@ class World {
     this.tc = new Map();
     this.road = new Road(seed, type); this.seed = seed; for (const c of this.chunks) { c.idx = -1; c.ready = false; }
     this.trail.n = 0; this.trail.geo.attributes.aA.array.fill(0); this.trail.geo.attributes.aA.needsUpdate = true;
-    for (const p of this.puffs.list) p.life = 0; for (const p of this.clods.list) p.on = 0; this.grains.life.fill(0); this.props.list.length = 0;
+    for (const p of this.puffs.list) p.life = 0; for (const p of this.clods.list) p.on = 0; this.clods.at = null; /* иначе комья со старой дороги останутся на экране */ this.grains.life.fill(0); this.props.list.length = 0;
   }
   materials() {
     const common = 'varying vec3 vP,vN; ';
@@ -520,7 +520,7 @@ class World {
     if (o.kind === 'post' && o.c) { const m = T.M; o.c.posts.getMatrixAt(o.i, m); const e = o.c.g.position, y = m.elements[13] + e.y; m.elements[0] = m.elements[5] = m.elements[10] = m.elements[2] = m.elements[8] = 0; o.c.posts.setMatrixAt(o.i, m); o.c.posts.instanceMatrix.needsUpdate = true; b = T.body('post', o.c.idx, o.x, y, o.z, 0); T.list.push(b); }
     if (o.kind === 'snowman') { T.list.splice(T.list.indexOf(o), 1); const y = o.p.y; [[.36, .40], [.94, .30], [1.38, .215]].forEach(([h, r], i) => { const e = T.body('ball', o.idx, o.x, y + h, o.z, Math.random() * 6, 1, r); e.v.set(ix * (.75 + .25 * i) + (Math.random() - .5) * 2, 1.2 + v * .16 * (1 + i * .4), iz * (.75 + .25 * i) + (Math.random() - .5) * 2); e.w.set(iz * 2, 0, -ix * 2); e.act = 9; e.m = 14 - i * 4; T.list.push(e); });
       const e = T.body('bucket', o.idx, o.x, y + 1.6, o.z, 0); e.v.set(ix * .8, 3 + v * .25, iz * .8); e.w.set(5, 2, -7); e.act = 9; T.list.push(e); this.burst(o.x, y + .8, o.z, ix * .7, 1.6, iz * .7, 26, 1.1); return; }
-    const low = b.k.c + .12; b.act = 9; b.off = 0; b.v.set(ix, .8 + v * .20 * (.6 + Math.random() * .6), iz); b.w.set(iz * low * 1.6 + (Math.random() - .5) * 3, wy + side * 3, -ix * low * 1.6 + (Math.random() - .5) * 3); if (T.list.length > 150) T.list.splice(T.list.findIndex(e => e.kind === 'ball' || e.kind === 'post'), 1);
+    const low = b.k.c + .12; b.act = 9; b.off = 0; b.v.set(ix, .8 + v * .20 * (.6 + Math.random() * .6), iz); b.w.set(iz * low * 1.6 + (Math.random() - .5) * 3, wy + side * 3, -ix * low * 1.6 + (Math.random() - .5) * 3); if (T.list.length > 150) { const i = T.list.findIndex(e => e.kind === 'ball' || e.kind === 'post'); if (i >= 0) T.list.splice(i, 1); }
   }
   updateProps(dt) {
     const T = this.props, [a, r, f, u, t] = T.t; const st = Math.min(4, Math.ceil(dt * 200)), h = dt / Math.max(1, st);
