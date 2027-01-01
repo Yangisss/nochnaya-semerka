@@ -1,7 +1,7 @@
 // Быстрая проверка перед выкладкой: node tests/check.cjs. Без браузера и без установки пакетов.
 // Ловит то, что ломает сайт целиком: ошибку в коде, забытый файл, одинаковые имена, испорченные правила базы, сбой в деньгах и письмах про гонку.
 'use strict';
-const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); let bad = 0;
+const fs = require('fs'), path = require('path'), vm = require('vm'), ROOT = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, ''); let bad = 0; const late = [];
 const ok = (c, s) => { if (!c) { bad++; console.log('ОШИБКА: ' + s); } }, is = (a, b, s) => ok(JSON.stringify(a) === JSON.stringify(b), `${s}: вышло ${JSON.stringify(a)}, ждали ${JSON.stringify(b)}`);
 // файлы страницы на месте, скрипты читаются и не спорят за имена
 const html = rd('index.html'), src = [...html.matchAll(/<script src="([^":]+?)(?:\?v=\d+)?"/g)].map(m => m[1]), refs = [...src, ...[...html.matchAll(/(?:href)="((?:img\/|style)[^"?]+)/g)].map(m => m[1]), 'img/preview.jpg'];
@@ -33,5 +33,9 @@ try {
   store.k = JSON.stringify({ uid: '', tot: 500, km: 0, sp: 0, sk: 0, cash: 50, earn: 50, best: 5000, sent: 0, sb: 0, bestDrift: 0, own: ['n1'] }); t(`S.tot=100;S.cash=10;S.earn=10;S.best=1;snap();saved.tot=saved.cash=saved.earn=0;S.own=['v1'];save()`); is(t('[S.tot,S.cash,S.best,S.own]'), [600, 60, 5000, ['v1', 'n1']], 'две вкладки не затирают друг друга');
   t(`NET.all.set('друг-0001',{id:'друг-0001',name:'Друг',n:{s:100,t:1e6,f:0}})`); const call = o => { t('RUN.ask=null;RUN.on=0'); t(`runMail('друг-0001',${JSON.stringify({ t: 'g', a: 'call', id: 'abcd1234', k: 'race', s: 500, at: 1e6 + 12000, ...o })})`); return !!t('RUN.ask'); };
   ok(call({}), 'приглашение на гонку не дошло'); ok(!call({ s: 1e12 }), 'принят старт за тысячи километров'); ok(!call({ s: 'NaN' }), 'принят старт не числом'); ok(!call({ at: 1e6 + 9e9 }), 'принят старт через месяц'); ok(!call({ k: 'x' }), 'принят неизвестный заезд'); ok(!t(`runMail('друг-0001',{t:'q'})`), 'гонка съела чужое письмо'); ok(!t(`runMail('друг-0001',null)`), 'пустое письмо');
+  t(`S.q={day:today(),t:[{id:'fast',l:1,v:0,ok:0}],all:0};qk.sp=0;for(const v of [94,94.6]){car.sp=v/3.6;qFrame(.016)}`); is(t('[kmh(car.sp),S.q.t[0].ok]'), [95, 1], 'на спидометре 95, а задание «разогнаться до 95» не засчитано');
+  t(`Object.assign(BRD,{url:'x',user:{uid:'u',getIdToken:()=>Promise.reject(Error('нет сети'))}})`); late.push(t('wCloud()').then(() => 0, () => ok(0, 'кошелёк без сети роняет вход')));
+  // друг заговорил: метка не должна портить вид его машины (o.tk), иначе грузовик из ничего и падение игры
+  ok(!/\.tk\s*=\s*\w+\.talk/.test(rd('net.js')), 'голос друга записан поверх вида грузовика'); const enter = cut('net.js', 'async function netEnter', '\n}'); ok(/runStop\(\)/.test(enter) && enter.indexOf('runStop()') < enter.indexOf('NET.on = 1'), 'заказ из одиночной поездки попадает в комнату');
 } catch (e) { ok(0, 'проверка логики упала: ' + e.stack.split('\n').slice(0, 3).join(' ')); }
-console.log(bad ? `Ошибок: ${bad}` : 'Всё в порядке'); process.exit(bad ? 1 : 0);
+Promise.all(late).then(() => { console.log(bad ? `Ошибок: ${bad}` : 'Всё в порядке'); process.exit(bad ? 1 : 0); });

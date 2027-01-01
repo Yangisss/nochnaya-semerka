@@ -83,7 +83,7 @@ async function garAdd(k, file) {
   try { const b = await new Promise(r => c.toBlob(r, /png|webp|gif|svg/.test(file.type) ? 'image/png' : 'image/jpeg', .9)); await garDb('readwrite', s => s.put(b, K.db + k)); } catch (e) { toast('Фото на машине, но браузер не дал его сохранить: после перезагрузки его не будет'); }
 }
 function garDel(k, K = garKit()) { delete K.img[k]; kitS(K).ph[k] = PH0(); save(); garApply(K.pre + k); garDb('readwrite', s => s.delete(K.db + k)).catch(() => { }); }
-async function garLoad() { for (const K of [KS, KB]) for (const k in K.slot) try { const b = await garDb('readonly', s => s.get(K.db + k)); if (b && !K.img[k]) { K.img[k] = await garImg(b); GAR.dirty.add(K.tag + k); } } catch (e) { return; } }
+async function garLoad() { for (const K of [KS, KB]) for (const k in K.slot) try { const b = await garDb('readonly', s => s.get(K.db + k)); if (b && !K.img[k]) { K.img[k] = await garImg(b); GAR.dirty.add(K.tag + k); } } catch (e) { if (!GAR.db) return; /* базы нет вовсе; а одно испорченное фото не мешает остальным */ } }
 
 // ---- Вкладка ----
 const css = t => '#' + t.map(v => Math.round(255 * Math.min(1, v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)).toString(16).padStart(2, '0')).join('');
@@ -168,7 +168,7 @@ function garCam(dt) {
 function garInit() {
   GAR.blank = garTex(garCv(2, 2)); const w = garCv(2, 2), g = w.getContext('2d'); g.fillStyle = '#e7e6e1'; g.fillRect(0, 0, 2, 2); GAR.plain = garTex(w); const M = VEH[0].M; GAR.base = {}; for (const k in SLOT) { GAR.base[k] = M[SLOT[k][1]].uniforms.uMap.value; M[SLOT[k][1]].uniforms.uPh.value = GAR.blank; } GAR.plate0 = VEH[0].plateM.uniforms.uMap.value;
   $('gar').onclick = () => { from = 'menu'; tab = 'gar'; showPanel('Гараж', 'Готово'); };
-  $('panel').addEventListener('change', e => { if (e.target.id !== 'gf' || !e.target.files[0]) return; garAdd(GAR.slot, e.target.files[0]); });
+  $('panel').addEventListener('change', e => { if (e.target.id !== 'gf' || !e.target.files[0]) return; garAdd(GAR.slot, e.target.files[0]); e.target.value = ''; /* тот же файл можно выбрать ещё раз */ });
   $('panel').addEventListener('input', e => { const t = e.target; if (t.id === 'gclr') { garS().clr = t.value; save(); garApply(garK('clr')); for (const b of document.querySelectorAll('[data-k$="col"]')) b.setAttribute('aria-pressed', 'false'); } else if (/cam[FR]$/.test(t.dataset.k)) garLook(/F$/.test(t.dataset.k) ? 'cf' : 'cr', 1); else if (t.id === 'gpl') { garS().plate = t.value.slice(0, 10); save(); garApply(garK('plate')); if (GAR.view !== 'f') garLook(); } });
   const c = $('c'); c.addEventListener('pointerdown', garDown); c.addEventListener('pointermove', garMove); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, garUp); c.addEventListener('wheel', garWheel, { passive: true });
   GAR.ready = garLoad();

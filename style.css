@@ -182,7 +182,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 /* Телефон */
 @media (max-width: 699px) {
   :root { --sl: max(18px, env(safe-area-inset-left)); --sr: max(18px, env(safe-area-inset-right)) }
-  #menu { background: linear-gradient(0deg, rgba(11, 12, 14, .94), rgba(11, 12, 14, .55) 45%, transparent 75%); gap: 14px; padding-bottom: var(--sb) } h1 { font-size: 58px } #start, #nav { width: 100% } #nav { margin: 0; justify-content: space-between } #nav button { padding: 0 8px }
+  #menu { background: linear-gradient(0deg, rgba(11, 12, 14, .94), rgba(11, 12, 14, .55) 45%, transparent 75%); gap: 14px; padding-bottom: var(--sb) } h1 { font-size: 58px } #start, #nav { width: 100% } #nav { margin: 0; flex-wrap: wrap; justify-content: space-between } #nav button { padding: 0 8px }
   #panel, #panel.side { padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left)) } .rng { width: 56% } #rows .in .acts { gap: 8px }
   #ico #bh, .net #bf { display: none !important } #pts { font-size: 40px } #pb { padding: 10px 14px 8px } #phr { grid-template-columns: repeat(2, 1fr); gap: 0 16px }
   .gar #panel { top: 46%; padding-top: 4px; border-radius: 14px 14px 0 0 } .gar #panel > .acts { display: none } #panel > .acts { flex-wrap: nowrap; gap: 2px } #panel > .acts .txt { padding: 0 10px }
@@ -200,6 +200,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
   #tip { bottom: 216px }
 }
 @media (pointer: coarse) and (orientation: portrait) { #run { top: calc(var(--st) + 62px) } #ask { top: calc(var(--st) + 190px) } #run:not([hidden]) ~ #drift { top: 25% } #run .cnt { font-size: 90px } #nav button { white-space: nowrap; font-size: 15px; padding: 0 6px } #drift { top: 25% } #dp { font-size: 56px } }
+@media (max-width: 384px) { #nav { gap: 0 } #nav button { padding: 0 4px; font-size: 14px } #touch button { width: 66px; height: 66px; font-size: 14px } #touch [data-t=r] { left: 92px !important } #touch [data-t=b], #touch [data-t=w] { right: 92px !important } #whl { width: calc(100vw - 192px) } } /* узкий телефон: «Вправо» и «Тормоз» не налезают друг на друга */
 @media (pointer: coarse) and (orientation: landscape) { #fs { right: auto; left: 50%; transform: translateX(-50%); top: calc(var(--st) + 4px) } #now { top: calc(var(--st) + 44px) } #tip { bottom: 24px; width: calc(100vw - 420px); min-width: 240px; font-size: 16px } #chat:not(.open) { left: 210px; top: auto; bottom: 20px; width: calc(100vw - 430px) } #cl li:nth-last-child(n+4) { display: none } }
 @media (max-width: 560px) { #ftc [data-f=kick] { right: 20px !important; bottom: 304px !important } #ftc [data-f=in] { right: 112px !important; bottom: 304px !important } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }

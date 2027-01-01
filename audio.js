@@ -8,7 +8,7 @@ function loadSounds() {
 class Sound {
   constructor() { this.on = false; this.st = 0; this.bars = new Float32Array(12); this.tk = 0; }
   start() {
-    if (!ENG.length) return; if (this.on) { if (this.c.state === 'suspended') this.c.resume().catch(() => {}); return; }
+    if (!ENG.length) return; if (this.on) { if (this.c.state !== 'running') this.c.resume().catch(() => {}); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C({ latencyHint: 'interactive' }); this.on = true; c.resume().catch(() => {});
     const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, F = (t, f, q, to, db) => { const b = c.createBiquadFilter(); b.type = t; b.frequency.value = f; b.Q.value = q; if (db !== undefined) b.gain.value = db; b.connect(to); return b; };
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 6; lim.attack.value = .004; lim.release.value = .16; lim.connect(c.destination); this.master = G(0, lim);
@@ -47,7 +47,7 @@ class Sound {
   whump(v) { if (!this.on) return; const t = this.c.currentTime; this.osc('sine', 66, t, .006, .30, .75 * v, this.in, 30); this.knock(.8 * v, 420, .32); for (const [d, l, a, f] of [[0, .55, .75, 1500], [.10, .9, .42, 3200]]) { const s = this.c.createBufferSource(), q = this.c.createBiquadFilter(); s.buffer = this.cr; q.type = 'lowpass'; q.frequency.value = f; s.connect(q); this.env(q, t + d, .02, l, a * v).connect(this.in); s.start(t + d, Math.random() * Math.max(0, this.cr.duration - 1.2)); s.stop(t + d + l + .1); } }
   note(n) { return 440 * Math.pow(2, (n - 69) / 12); }
   song(S) { // песня из файла: грузится, когда её станцию включили в первый раз
-    const L = this.sgs || (this.sgs = new Map()); if (L.has(S)) return; const q = { s: null, g: null, b: null, p: 0 }; L.set(S, q); fetch(S.src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => { const s = q.s = this.c.createBufferSource(), g = q.g = this.c.createGain(); q.b = b; g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = S.skip || 0; s.loopEnd = b.duration; s.connect(g); g.connect(this.radG); s.start(0, S.skip || 0); }).catch(e => { console.warn('песня не загрузилась', e); S.f = 'НЕТ СИГНАЛА'; });
+    const L = this.sgs || (this.sgs = new Map()); if (L.has(S)) return; const q = { s: null, g: null, b: null, p: 0 }; L.set(S, q); fetch(S.src).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => { const s = q.s = this.c.createBufferSource(), g = q.g = this.c.createGain(); q.b = b; g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = S.skip || 0; s.loopEnd = b.duration; s.connect(g); g.connect(this.radG); s.start(0, S.skip || 0); }).catch(e => { console.warn('песня не загрузилась', e); const f = S.f; S.f = 'НЕТ СИГНАЛА'; setTimeout(() => { L.delete(S); S.f = f; }, 15000); }); // связь могла вернуться: пробуем ещё
   }
   at(S) { const q = this.sgs && this.sgs.get(S); return q && q.s && STATIONS[this.st] === S ? q.p : null; } // на какой секунде песня
   tune(q, S, p) { // включить песню с секунды p: у источника нет перемотки, поэтому он новый
