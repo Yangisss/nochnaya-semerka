@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Запекание машин</title>
+<!-- Собирает «Ниву», «Буханку», ПАЗ и машины во дворах из autos.js. Откройте через локальный сервер, скачайте файлы и положите их в car/ -->
+<body style="font:16px sans-serif;padding:20px"><p id="p">Собираю…</p>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), M4 = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
+function pipe(a, b, r, c, e = 0, n = 6) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return [new THREE.CylinderGeometry(r, r, L, n), c, e, new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5), q, new THREE.Vector3(1, 1, 1))]; }</script>
+<script src="autos.js"></script><script src="places.js"></script>
+<script>setTimeout(async () => { p.textContent = ''; window.BK = {}; for (const k in AUTOS) { const f = (/parked|city|places/.test(k) ? "" : "truck_") + k + '.bin', b = AUTOS[k](); BK[f] = b; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = f; a.textContent = f + ' · ' + (b.length / 1024 | 0) + ' КБ'; a.style.display = 'block'; p.append(a); } window.BKok = 1; }, 50);</script>
